@@ -55,7 +55,6 @@ def security_response() -> dict:
     }
 
 
-
 def documentation_response() -> dict:
     return {
         "updates": ["Document the proposed change after implementation is verified."],
@@ -64,6 +63,7 @@ def documentation_response() -> dict:
         "consistency_checks": ["No supplied documentation source was available for comparison."],
         "required_changes": [],
     }
+
 
 def successful_responses(task_type: str = "bug") -> list[dict]:
     responses = [
