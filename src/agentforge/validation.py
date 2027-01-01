@@ -30,8 +30,10 @@ REQUIRED_FIELDS = ("id", "name", "mission", *LIST_FIELDS, "human_approval_requir
 
 
 def _is_non_empty_string_list(value: Any) -> bool:
-    return isinstance(value, list) and bool(value) and all(
-        isinstance(item, str) and bool(item.strip()) for item in value
+    return (
+        isinstance(value, list)
+        and bool(value)
+        and all(isinstance(item, str) and bool(item.strip()) for item in value)
     )
 
 
@@ -65,9 +67,7 @@ def validate_roles(directory: str | Path = "roles") -> list[str]:
                 role_valid = False
 
         for field in ("id", "name", "mission"):
-            if field in data and (
-                not isinstance(data[field], str) or not data[field].strip()
-            ):
+            if field in data and (not isinstance(data[field], str) or not data[field].strip()):
                 errors.append(f"{file_path}: '{field}' must be a non-empty string")
                 role_valid = False
 
