@@ -493,6 +493,59 @@ class WorkflowRunner:
         self.get_run(run_id)
         return self._events.list_events(run_id)
 
+
+    def reassess_qa_with_test_evidence(self, run_id: str, evidence: dict[str, Any]) -> WorkflowRun:
+        """Re-run QA using a structured result returned by the sandbox test runner."""
+        from agentforge.task_store import TaskStore
+
+        run = self.get_run(run_id)
+        if run.status not in {"completed", "needs_changes"}:
+            raise WorkflowError("QA can only be reassessed after downstream review stages finish")
+        required = {"command", "exit_code", "stdout", "stderr", "timed_out", "truncated", "passed"}
+        if not isinstance(evidence, dict) or not required.issubset(evidence):
+            raise WorkflowError("Test evidence is missing required execution fields")
+        if not isinstance(evidence["command"], (list, tuple)) or not evidence["command"]:
+            raise WorkflowError("Test evidence must include the executed command")
+        if not isinstance(evidence["exit_code"], int) or not isinstance(evidence["passed"], bool):
+            raise WorkflowError("Test evidence has invalid execution status")
+        if evidence["passed"] != (evidence["exit_code"] == 0 and not evidence["timed_out"]):
+            raise WorkflowError("Test evidence pass status is inconsistent with its exit code")
+        qa_context = json.dumps({
+            "task": run.task,
+            "acceptance_criteria": next(
+                (step.output.get("acceptance_criteria", []) for step in run.steps if step.role == "orchestrator"), []
+            ),
+            "proposed_patch": run.proposed_patch,
+            "security_report": run.security_report,
+            "reviewer_report": run.reviewer_report,
+            "documentation_report": run.documentation_report,
+            "actual_sandbox_test_execution": evidence,
+            "evidence_note": "The test output above is execution evidence supplied by the sandbox test runner. Do not describe unrun checks as executed.",
+        })
+        qa = self._ask("qa", qa_context)
+        self._validate_qa(qa)
+        steps = tuple(step for step in run.steps if step.role not in {"qa", "test_execution"})
+        steps += (WorkflowStep("test_execution", evidence), WorkflowStep("qa", qa))
+        blocked = (
+            qa["verdict"] != "pass"
+            or not evidence["passed"]
+            or bool(run.security_report.get("required_changes"))
+            or bool(run.reviewer_report.get("required_changes"))
+            or bool(run.documentation_report.get("required_changes"))
+        )
+        updated = WorkflowRun(
+            run.id, run.task_id, run.task, "needs_changes" if blocked else "completed",
+            steps, run.created_at
+        )
+        self._save(updated)
+        with TaskStore(self.database) as tasks:
+            tasks.update_status(run.task_id, "failed" if blocked else "completed")
+        self._events.record(
+            run.id, "qa_reassessed", "qa", updated.status,
+            {"test_exit_code": evidence["exit_code"], "test_timed_out": evidence["timed_out"]}
+        )
+        return updated
+
     def _run_downstream(
         self, run: WorkflowRun, assignment: str, criteria: list[str]
     ) -> WorkflowRun:
