@@ -501,9 +501,7 @@ class WorkflowRunner:
         self.get_run(run_id)
         return self._events.list_events(run_id)
 
-    def reassess_qa_with_test_evidence(
-        self, run_id: str, evidence: dict[str, Any]
-    ) -> WorkflowRun:
+    def reassess_qa_with_test_evidence(self, run_id: str, evidence: dict[str, Any]) -> WorkflowRun:
         """Re-run QA using a structured result returned by the sandbox test runner."""
         from agentforge.task_store import TaskStore
         from agentforge.test_runner import TestExecutionResult
