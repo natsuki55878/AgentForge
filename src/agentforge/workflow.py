@@ -290,9 +290,7 @@ class WorkflowRunner:
 
         run = self.get_run(run_id)
         if run.status != "awaiting_approval":
-            raise WorkflowError(
-                f"Workflow {run_id} cannot be resumed from status {run.status}"
-            )
+            raise WorkflowError(f"Workflow {run_id} cannot be resumed from status {run.status}")
         approval_id = run.approval_request_id
         if not approval_id:
             raise WorkflowError("Workflow is missing its architecture approval request")
@@ -311,9 +309,7 @@ class WorkflowRunner:
             ):
                 raise WorkflowError("Architecture approval does not match this workflow proposal")
             if request.status == "pending":
-                raise WorkflowError(
-                    f"Architecture approval is still pending: {approval_id}"
-                )
+                raise WorkflowError(f"Architecture approval is still pending: {approval_id}")
             if request.status == "rejected":
                 rejected = WorkflowRun(
                     run.id, run.task_id, run.task, "rejected", run.steps, run.created_at
@@ -324,23 +320,23 @@ class WorkflowRunner:
                 return rejected
             approvals.require_approved(approval_id)
 
-        orchestrator = next(
-            (step.output for step in run.steps if step.role == "orchestrator"), {}
-        )
+        orchestrator = next((step.output for step in run.steps if step.role == "orchestrator"), {})
         assignment = _required_string(orchestrator, "assignment", "orchestrator")
         criteria = _string_list(orchestrator, "acceptance_criteria", "orchestrator")
         with TaskStore(self.database) as tasks:
             tasks.update_status(run.task_id, "in_progress")
-        running = WorkflowRun(
-            run.id, run.task_id, run.task, "running", run.steps, run.created_at
-        )
+        running = WorkflowRun(run.id, run.task_id, run.task, "running", run.steps, run.created_at)
         self._save(running)
         try:
             return self._run_downstream(running, assignment, criteria)
         except Exception:
             failed = WorkflowRun(
-                running.id, running.task_id, running.task, "failed",
-                self.get_run(running.id).steps, running.created_at
+                running.id,
+                running.task_id,
+                running.task,
+                "failed",
+                self.get_run(running.id).steps,
+                running.created_at,
             )
             with TaskStore(self.database) as tasks:
                 tasks.update_status(run.task_id, "failed")
