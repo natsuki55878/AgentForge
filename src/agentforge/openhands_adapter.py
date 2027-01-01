@@ -161,3 +161,108 @@ class OpenHandsDockerBackend:
             timed_out=result.timeout_occurred,
             truncated=truncated,
         )
+
+
+
+    def execute_patch_and_tests(
+        self,
+        *,
+        workspace: str,
+        patch: str,
+        command,
+        timeout_seconds: float,
+        max_output_chars: int,
+        network_enabled: bool,
+    ):
+        """Apply the approved patch and run tests in one disposable Docker workspace."""
+        if sys.version_info < (3, 12):
+            raise OpenHandsUnavailableError(
+                "OpenHands SDK integration requires Python 3.12 or newer."
+            )
+        if not network_enabled:
+            raise SandboxConfigurationError(
+                "OpenHands patch-and-test execution requires explicit network opt-in; "
+                "enforce egress restrictions separately at the Docker host or firewall."
+            )
+        if workspace != self.working_dir:
+            raise SandboxConfigurationError(
+                "Workspace must exactly match the configured container working directory"
+            )
+        if not patch.strip() or not command or any(
+            not isinstance(part, str) or not part for part in command
+        ):
+            raise ValueError("A non-empty patch and test command are required")
+        if timeout_seconds <= 0 or max_output_chars <= 0:
+            raise ValueError("Timeout and output limit must be positive")
+        try:
+            from openhands.workspace import DockerWorkspace
+        except ImportError as exc:
+            raise OpenHandsUnavailableError(
+                "Install AgentForge with the 'openhands' extra on Python 3.12+."
+            ) from exc
+
+        from agentforge.test_runner import TestExecutionResult
+
+        patch_path = f"/tmp/agentforge-{uuid.uuid4().hex}.patch"
+        with DockerWorkspace(
+            server_image=self.server_image,
+            platform=self.platform,
+            working_dir=self.working_dir,
+            public=False,
+            volumes=[],
+            forward_env=[],
+            extra_ports=False,
+            enable_gpu=False,
+        ) as docker_workspace:
+            upload = docker_workspace.file_upload(
+                source_path=patch.encode("utf-8"),
+                destination_path=patch_path,
+            )
+            if not upload.success:
+                raise RuntimeError("OpenHands could not upload the approved patch")
+            apply_command = (
+                shlex.join(["git", "apply", "--check", patch_path])
+                + " && "
+                + shlex.join(["git", "apply", patch_path])
+            )
+            applied = docker_workspace.execute_command(
+                apply_command,
+                cwd=self.working_dir,
+                timeout=timeout_seconds,
+            )
+            if applied.exit_code != 0 or applied.timeout_occurred:
+                stdout = applied.stdout or ""
+                stderr = applied.stderr or ""
+                truncated = len(stdout) + len(stderr) > max_output_chars
+                stdout = stdout[:max_output_chars]
+                stderr = stderr[: max(0, max_output_chars - len(stdout))]
+                return TestExecutionResult(
+                    tuple(command),
+                    applied.exit_code,
+                    stdout,
+                    stderr,
+                    applied.timeout_occurred,
+                    truncated,
+                    patch_applied=False,
+                    tests_executed=False,
+                )
+            tested = docker_workspace.execute_command(
+                shlex.join(list(command)),
+                cwd=self.working_dir,
+                timeout=timeout_seconds,
+            )
+        stdout = tested.stdout or ""
+        stderr = tested.stderr or ""
+        truncated = len(stdout) + len(stderr) > max_output_chars
+        stdout = stdout[:max_output_chars]
+        stderr = stderr[: max(0, max_output_chars - len(stdout))]
+        return TestExecutionResult(
+            tuple(command),
+            tested.exit_code,
+            stdout,
+            stderr,
+            tested.timeout_occurred,
+            truncated,
+            patch_applied=True,
+            tests_executed=True,
+        )
