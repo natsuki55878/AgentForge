@@ -180,9 +180,7 @@ def _run_case(case: _Case) -> EvaluationResult:
             with WorkflowRunner(model, database) as runner:
                 paused = runner.run(f"Synthetic evaluation task: {case.case_id}")
                 task_type_correct = paused.task_type == case.task_type
-                routing_correct = [step.role for step in paused.steps] == [
-                    *expected_roles
-                ]
+                routing_correct = [step.role for step in paused.steps] == [*expected_roles]
                 with ApprovalStore(database) as approvals:
                     if case.behaviour == "architecture_rejection":
                         approvals.reject(paused.approval_request_id, "Expected rejection fixture")
@@ -304,9 +302,7 @@ def evaluate_suite(suite: str = "core", output: str | Path | None = None) -> dic
             "schema_handling_success_percent": percentage(lambda result: result.schema_valid),
             "workflow_outcome_accuracy_percent": percentage(lambda result: result.passed),
             "model_calls_total": sum(result.model_calls for result in results),
-            "duration_seconds_total": round(
-                sum(result.duration_seconds for result in results), 6
-            ),
+            "duration_seconds_total": round(sum(result.duration_seconds for result in results), 6),
         },
         "results": [asdict(result) for result in results],
         "limitations": [
