@@ -1,4 +1,4 @@
-"""Tests for the Orchestrator -> Developer -> QA workflow."""
+"""Tests for the Orchestrator -> Developer -> Reviewer -> QA workflow."""
 
 from __future__ import annotations
 
@@ -122,7 +122,6 @@ def test_empty_task_is_rejected(tmp_path) -> None:
     with WorkflowRunner(FakeModel([]), tmp_path / "agentforge.db") as runner:
         with pytest.raises(ValueError, match="non-empty"):
             runner.run(" ")
-
 
 
 def test_reviewer_blocking_finding_prevents_overall_pass(tmp_path) -> None:
