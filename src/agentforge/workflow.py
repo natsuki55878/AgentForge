@@ -234,7 +234,7 @@ class WorkflowRunner:
 
         self._repository_context = ""
         if repo is not None:
-            self._repository_context = collect_repository_context(repo).render()
+            self._repository_context = collect_repository_context(repo, query=task).render()
 
         with TaskStore(self.database) as tasks:
             record = tasks.create_task(task.strip(), "AgentForge architecture-gated workflow")
