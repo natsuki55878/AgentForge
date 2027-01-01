@@ -8,9 +8,9 @@ from agentforge.approval_store import ApprovalDecisionError, ApprovalStore
 from agentforge.isolation import (
     ExecutionResult,
     SandboxConfig,
+    SandboxConfigurationError,
     SandboxDisabledError,
     SandboxExecutor,
-    SandboxConfigurationError,
     create_patch_approval,
 )
 
