@@ -388,7 +388,10 @@ class WorkflowRunner:
                 tasks.update_status(run.task_id, "failed")
             self._save(failed)
             self._events.record(
-                run.id, "stage_failed", "workflow", "failed",
+                run.id,
+                "stage_failed",
+                "workflow",
+                "failed",
                 {"error_type": type(exc).__name__},
             )
             raise
@@ -532,9 +535,7 @@ class WorkflowRunner:
         """
         run = self.get_run(run_id)
         if run.status not in {"failed", "running"}:
-            raise WorkflowError(
-                f"Workflow {run_id} cannot be recovered from status {run.status}"
-            )
+            raise WorkflowError(f"Workflow {run_id} cannot be recovered from status {run.status}")
         if not run.architecture or not run.approval_request_id:
             raise WorkflowError(
                 "This run has no persisted architecture approval checkpoint; "
@@ -542,8 +543,7 @@ class WorkflowRunner:
             )
         with self._history:
             cursor = self._history.execute(
-                "UPDATE workflow_runs SET status = 'awaiting_approval' "
-                "WHERE id = ? AND status = ?",
+                "UPDATE workflow_runs SET status = 'awaiting_approval' WHERE id = ? AND status = ?",
                 (run_id, run.status),
             )
         if cursor.rowcount != 1:
@@ -714,7 +714,10 @@ class WorkflowRunner:
         )
         self._save(updated)
         self._events.record(
-            run.id, "stage_completed", role, "completed",
+            run.id,
+            "stage_completed",
+            role,
+            "completed",
             {"step_count": len(updated.steps)},
         )
         return updated
