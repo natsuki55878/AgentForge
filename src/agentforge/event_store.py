@@ -61,9 +61,10 @@ class EventStore:
         metadata: dict[str, Any] | None = None,
     ) -> WorkflowEvent:
         """Append a safe event. Metadata is limited to JSON-compatible operational facts."""
-        if not all(isinstance(value, str) and value.strip() for value in (
-            workflow_run_id, event_type, stage, status
-        )):
+        if not all(
+            isinstance(value, str) and value.strip()
+            for value in (workflow_run_id, event_type, stage, status)
+        ):
             raise ValueError("Event identifiers, type, stage, and status must be non-empty strings")
         safe_metadata = metadata or {}
         if not isinstance(safe_metadata, dict):
@@ -91,8 +92,13 @@ class EventStore:
                 VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
-                    event.id, event.workflow_run_id, event.event_type, event.stage,
-                    event.status, event.occurred_at, metadata_json,
+                    event.id,
+                    event.workflow_run_id,
+                    event.event_type,
+                    event.stage,
+                    event.status,
+                    event.occurred_at,
+                    metadata_json,
                 ),
             )
         return event
@@ -104,8 +110,13 @@ class EventStore:
         ).fetchall()
         return [
             WorkflowEvent(
-                row["id"], row["workflow_run_id"], row["event_type"], row["stage"],
-                row["status"], row["occurred_at"], json.loads(row["metadata_json"]),
+                row["id"],
+                row["workflow_run_id"],
+                row["event_type"],
+                row["stage"],
+                row["status"],
+                row["occurred_at"],
+                json.loads(row["metadata_json"]),
             )
             for row in rows
         ]
