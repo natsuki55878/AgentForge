@@ -92,6 +92,13 @@ class WorkflowRun:
         return {}
 
     @property
+    def documentation_report(self) -> dict[str, Any]:
+        for step in self.steps:
+            if step.role == "documentation":
+                return step.output
+        return {}
+
+    @property
     def qa_report(self) -> dict[str, Any]:
         for step in self.steps:
             if step.role == "qa":
@@ -155,6 +162,15 @@ _ROLE_PROMPTS = {
         "tests ran. Return only JSON with 'verdict' equal to 'pass' or 'needs_changes', "
         "non-empty string-array 'findings', and string-array 'required_changes' (empty if none). "
         "Use 'needs_changes' for any unresolved blocking issue or insufficient evidence."
+    ),
+    "documentation": (
+        "You are the Documentation agent. Propose documentation updates using only the supplied "
+        "task, approved architecture, proposed patch, Security and Reviewer reports, acceptance "
+        "criteria, and supplied documentation/source context. Do not invent implemented features, "
+        "claim examples were executed, edit files, or infer facts not supported by the evidence. "
+        "Identify inconsistencies and uncertainties. Return only JSON with string arrays "
+        "'updates', 'examples', 'limitations', 'consistency_checks', and 'required_changes'. "
+        "All arrays may be empty. Required changes are unresolved documentation blockers."
     ),
     "qa": (
         "You are QA. Independently assess the proposed patch against every acceptance criterion "
@@ -419,6 +435,15 @@ class WorkflowRunner:
                 raise WorkflowError(f"security output requires a '{field}' string array")
 
     @staticmethod
+    def _validate_documentation(report: dict[str, Any]) -> None:
+        for field in ("updates", "examples", "limitations", "consistency_checks", "required_changes"):
+            value = report.get(field)
+            if not isinstance(value, list) or any(
+                not isinstance(item, str) or not item.strip() for item in value
+            ):
+                raise WorkflowError(f"documentation output requires a '{field}' string array")
+
+    @staticmethod
     def _validate_architecture(architecture: dict[str, Any]) -> None:
         _required_string(architecture, "design_summary", "architect")
         _required_string(architecture, "data_flow", "architect")
@@ -548,6 +573,24 @@ class WorkflowRunner:
             raise WorkflowError("reviewer output requires a 'required_changes' string array")
         run = self._append(run, "reviewer", reviewer)
 
+        documentation_context = json.dumps(
+            {
+                "task": run.task,
+                "assignment": assignment,
+                "acceptance_criteria": criteria,
+                "approved_architecture": architecture,
+                "proposed_patch": developer["patch"],
+                "developer_summary": developer["summary"],
+                "changed_files": changed_files,
+                "security_report": security,
+                "reviewer_report": reviewer,
+                "supplied_context_boundary": "Only supplied payload facts are evidence; no repository files or external sources were independently inspected.",
+            }
+        )
+        documentation = self._ask("documentation", documentation_context)
+        self._validate_documentation(documentation)
+        run = self._append(run, "documentation", documentation)
+
         qa_context = json.dumps(
             {
                 "task": run.task,
@@ -558,6 +601,7 @@ class WorkflowRunner:
                 "changed_files": changed_files,
                 "security_report": security,
                 "reviewer_report": reviewer,
+                "documentation_report": documentation,
             }
         )
         qa = self._ask("qa", qa_context)
@@ -576,6 +620,7 @@ class WorkflowRunner:
             and security["verdict"] == "pass"
             and not required_changes
             and not security["required_changes"]
+            and not documentation["required_changes"]
             and not blocking_security
         )
         completed = WorkflowRun(
