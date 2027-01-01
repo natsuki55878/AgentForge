@@ -1,4 +1,4 @@
-"""Tests for the Researcher-enabled human-gated workflow."""
+"""Tests for the conditional Debugger human-gated workflow."""
 
 from __future__ import annotations
 
@@ -177,6 +177,20 @@ def test_researcher_malformed_output_fails_before_architect(tmp_path) -> None:
     assert [step.role for step in runs[0].steps] == ["orchestrator"]
     assert runs[0].status == "failed"
 
+
+
+def test_invalid_task_type_fails_before_researcher(tmp_path) -> None:
+    responses = successful_responses("unsupported")
+    model = FakeModel(responses)
+    database = tmp_path / "invalid-task-type.db"
+    with WorkflowRunner(model, database) as runner:
+        with pytest.raises(WorkflowError, match="task_type"):
+            runner.run("Do an unusual task.")
+        run = runner.list_runs()[0]
+
+    assert len(model.calls) == 1
+    assert run.steps == ()
+    assert run.status == "failed"
 
 
 def test_feature_task_skips_debugger(tmp_path) -> None:
