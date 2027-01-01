@@ -6,7 +6,7 @@ import argparse
 from collections.abc import Sequence
 
 from agentforge import __version__
-from agentforge.validation import validate_roles
+from agentforge.validation import REQUIRED_ROLE_IDS, validate_roles
 
 
 def _run_validate(args: argparse.Namespace) -> int:
@@ -17,7 +17,10 @@ def _run_validate(args: argparse.Namespace) -> int:
             print(f"- {error}")
         return 1
 
-    print(f"Role validation passed: all {9} required role specifications are valid.")
+    print(
+        "Role validation passed: "
+        f"all {len(REQUIRED_ROLE_IDS)} required role specifications are valid."
+    )
     return 0
 
 
