@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import fnmatch
 import os
-from dataclasses import dataclass
+import dataclasses
 from pathlib import Path
 
 
@@ -20,7 +20,7 @@ SECRET_SUFFIXES = {".pem", ".key", ".p12", ".pfx", ".keystore"}
 SECRET_FRAGMENTS = ("secret", "credential", "token", "password", "private_key")
 
 
-@dataclass(frozen=True, slots=True)
+@dataclasses.dataclass(frozen=True, slots=True)
 class RepositoryContext:
     root: str
     files: tuple[tuple[str, str], ...]
