@@ -109,7 +109,6 @@ def validate_roles(directory: str | Path = "roles") -> list[str]:
     return errors
 
 
-
 def load_role_prompt(role_id: str, directory: str | Path = "roles") -> str:
     """Load the authoritative system prompt from a validated role TOML file."""
     if role_id not in REQUIRED_ROLE_IDS:
