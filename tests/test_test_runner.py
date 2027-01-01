@@ -97,12 +97,8 @@ def test_patch_and_tests_require_both_exact_approvals_and_share_one_sandbox() ->
         TestExecutionResult(tuple(command), 0, "4 passed", "", False, False)
     )
     with ApprovalStore(":memory:") as approvals:
-        patch_request = create_patch_approval(
-            approvals, workflow_id="wf-10", patch=patch
-        )
-        test_request = create_test_approval(
-            approvals, workflow_id="wf-10", command=command
-        )
+        patch_request = create_patch_approval(approvals, workflow_id="wf-10", patch=patch)
+        test_request = create_test_approval(approvals, workflow_id="wf-10", command=command)
         approvals.approve(patch_request.id)
         approvals.approve(test_request.id)
         result = run_patch_and_tests_with_approval(
@@ -128,8 +124,14 @@ def test_patch_and_tests_require_both_exact_approvals_and_share_one_sandbox() ->
 
 def test_patch_application_failure_is_not_reported_as_test_success() -> None:
     result = TestExecutionResult(
-        ("pytest",), 1, "", "patch does not apply", False, False,
-        patch_applied=False, tests_executed=False,
+        ("pytest",),
+        1,
+        "",
+        "patch does not apply",
+        False,
+        False,
+        patch_applied=False,
+        tests_executed=False,
     )
     assert not result.passed
     assert not result.tests_executed
