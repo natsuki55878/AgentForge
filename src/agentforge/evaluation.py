@@ -208,8 +208,10 @@ def _run_case(case: _Case) -> EvaluationResult:
                     payload["architecture"]["design_summary"] = "Tampered after approval"
                     connection.execute(
                         "UPDATE approval_requests SET payload_json = ? WHERE id = ?",
-                        (json.dumps(payload, sort_keys=True, separators=(",", ":")),
-                         paused.approval_request_id),
+                        (
+                            json.dumps(payload, sort_keys=True, separators=(",", ":")),
+                            paused.approval_request_id,
+                        ),
                     )
                     connection.commit()
                     connection.close()
