@@ -23,6 +23,7 @@ agentforge = "agentforge.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/agentforge"]
+include = ["src/agentforge/**/*.py", "roles/*.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
