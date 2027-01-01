@@ -85,6 +85,7 @@ def test_workflow_waits_for_architecture_approval_then_completes(tmp_path) -> No
             assert tasks.get_task(paused.task_id).status == "blocked"
 
     from agentforge.approval_store import ApprovalStore
+
     with ApprovalStore(database) as approvals:
         request = approvals.get_request(paused.approval_request_id)
         assert request.action == "approve_architecture"
@@ -127,6 +128,7 @@ def test_qa_needs_changes_marks_task_failed(tmp_path) -> None:
     with WorkflowRunner(FakeModel(responses), tmp_path / "agentforge.db") as runner:
         paused = runner.run("Fix a boundary bug.")
         from agentforge.approval_store import ApprovalStore
+
         with ApprovalStore(tmp_path / "agentforge.db") as approvals:
             approvals.approve(paused.approval_request_id)
         result = runner.resume(paused.id)
@@ -147,6 +149,7 @@ def test_invalid_agent_output_fails_and_records_partial_history(tmp_path) -> Non
     with WorkflowRunner(model, tmp_path / "agentforge.db") as runner:
         paused = runner.run("Fix the sample bug.")
         from agentforge.approval_store import ApprovalStore
+
         with ApprovalStore(tmp_path / "agentforge.db") as approvals:
             approvals.approve(paused.approval_request_id)
         with pytest.raises(WorkflowError, match="patch"):
@@ -192,6 +195,7 @@ def test_reviewer_blocking_finding_prevents_overall_pass(tmp_path) -> None:
     with WorkflowRunner(model, database) as runner:
         paused = runner.run("Fix the sample boundary bug.")
         from agentforge.approval_store import ApprovalStore
+
         with ApprovalStore(database) as approvals:
             approvals.approve(paused.approval_request_id)
         result = runner.resume(paused.id)
@@ -217,6 +221,7 @@ def test_reviewer_malformed_output_fails_before_qa(tmp_path) -> None:
     with WorkflowRunner(model, database) as runner:
         paused = runner.run("Fix the sample boundary bug.")
         from agentforge.approval_store import ApprovalStore
+
         with ApprovalStore(database) as approvals:
             approvals.approve(paused.approval_request_id)
         with pytest.raises(WorkflowError, match="required_changes"):
@@ -262,5 +267,6 @@ def test_invalid_architecture_fails_before_approval_is_created(tmp_path) -> None
         assert runner.list_runs()[0].status == "failed"
 
     from agentforge.approval_store import ApprovalStore
+
     with ApprovalStore(tmp_path / "agentforge.db") as approvals:
         assert approvals.list_requests() == []
