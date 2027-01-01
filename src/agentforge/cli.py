@@ -297,7 +297,7 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     workflow_subparsers = workflow_parser.add_subparsers(dest="workflow_command", required=True)
-    workflow_run = workflow_subparsers.add_parser("run", help="run a six-role workflow")
+    workflow_run = workflow_subparsers.add_parser("run", help="run the conditional architecture-gated workflow")
     workflow_run.add_argument("task")
     workflow_run.add_argument("--database", default="agentforge.db")
     workflow_run.add_argument("--base-url", default=None)
