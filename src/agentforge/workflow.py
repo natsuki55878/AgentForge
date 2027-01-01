@@ -520,6 +520,8 @@ class WorkflowRunner:
             "timed_out",
             "truncated",
             "passed",
+            "patch_applied",
+            "tests_executed",
         }
         if not required.issubset(evidence_data):
             raise WorkflowError("Test evidence is missing required execution fields")
