@@ -8,7 +8,6 @@ import os
 import re
 from pathlib import Path
 
-
 DEFAULT_EXCLUDES = {
     ".git",
     ".hg",
