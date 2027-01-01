@@ -44,9 +44,11 @@ class TaskStore:
     """Persist tasks and their dependency graph in a SQLite database."""
 
     def __init__(self, database: str | Path = "agentforge.db") -> None:
-        self.database = str(database)
+        self.database = (
+            ":memory:" if str(database) == ":memory:" else str(Path(database).expanduser())
+        )
         if self.database != ":memory:":
-            Path(self.database).expanduser().parent.mkdir(parents=True, exist_ok=True)
+            Path(self.database).parent.mkdir(parents=True, exist_ok=True)
         self._connection = sqlite3.connect(self.database)
         self._connection.row_factory = sqlite3.Row
         self._connection.execute("PRAGMA foreign_keys = ON")
@@ -126,7 +128,7 @@ class TaskStore:
 
     def update_status(self, task_id: str, status: str) -> Task:
         """Update a task status after validating the requested value."""
-        if status not in TASK_STATUSES:
+        if not isinstance(status, str) or status not in TASK_STATUSES:
             raise ValueError(f"Unsupported task status: {status}")
         self.get_task(task_id)
         with self._connection:
