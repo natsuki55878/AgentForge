@@ -239,7 +239,6 @@ def test_debugger_malformed_output_fails_before_architect(tmp_path) -> None:
     assert run.status == "failed"
 
 
-
 def test_security_high_severity_blocks_passing_reviewer_and_qa(tmp_path) -> None:
     responses = successful_responses()
     responses[5] = {
