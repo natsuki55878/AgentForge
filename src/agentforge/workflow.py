@@ -502,7 +502,12 @@ class WorkflowRunner:
         if run.status not in {"completed", "needs_changes"}:
             raise WorkflowError("QA can only be reassessed after downstream review stages finish")
         required = {"command", "exit_code", "stdout", "stderr", "timed_out", "truncated", "passed"}
-        if not isinstance(evidence, dict) or not required.issubset(evidence):
+        from agentforge.test_runner import TestExecutionResult
+
+        if not isinstance(evidence, TestExecutionResult):
+            raise WorkflowError("QA evidence must come directly from TestExecutionResult")
+        evidence = evidence.to_dict()
+        if not required.issubset(evidence):
             raise WorkflowError("Test evidence is missing required execution fields")
         if not isinstance(evidence["command"], (list, tuple)) or not evidence["command"]:
             raise WorkflowError("Test evidence must include the executed command")
@@ -523,7 +528,10 @@ class WorkflowRunner:
             "evidence_note": "The test output above is execution evidence supplied by the sandbox test runner. Do not describe unrun checks as executed.",
         })
         qa = self._ask("qa", qa_context)
-        self._validate_qa(qa)
+        if qa.get("verdict") not in {"pass", "needs_changes"}:
+            raise WorkflowError("qa verdict must be pass or needs_changes")
+        _string_list(qa, "findings", "qa")
+        _string_list(qa, "criteria_results", "qa")
         steps = tuple(step for step in run.steps if step.role not in {"qa", "test_execution"})
         steps += (WorkflowStep("test_execution", evidence), WorkflowStep("qa", qa))
         blocked = (
