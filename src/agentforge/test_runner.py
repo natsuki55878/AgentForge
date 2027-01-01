@@ -128,7 +128,6 @@ def run_tests_with_approval(
     )
 
 
-
 class PatchAndTestExecutionBackend(Protocol):
     """Backend that applies one approved patch and tests it in the same sandbox."""
 
