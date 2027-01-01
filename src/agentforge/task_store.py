@@ -99,14 +99,11 @@ class TaskStore:
 
     def get_task(self, task_id: str) -> Task:
         """Return one task, including its direct dependencies."""
-        row = self._connection.execute(
-            "SELECT * FROM tasks WHERE id = ?", (task_id,)
-        ).fetchone()
+        row = self._connection.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()
         if row is None:
             raise TaskNotFoundError(f"Task not found: {task_id}")
         dependencies = self._connection.execute(
-            "SELECT dependency_id FROM task_dependencies WHERE task_id = ? "
-            "ORDER BY dependency_id",
+            "SELECT dependency_id FROM task_dependencies WHERE task_id = ? ORDER BY dependency_id",
             (task_id,),
         ).fetchall()
         return Task(
@@ -121,9 +118,7 @@ class TaskStore:
 
     def list_tasks(self) -> list[Task]:
         """Return all tasks in creation order."""
-        rows = self._connection.execute(
-            "SELECT id FROM tasks ORDER BY created_at, id"
-        ).fetchall()
+        rows = self._connection.execute("SELECT id FROM tasks ORDER BY created_at, id").fetchall()
         return [self.get_task(row["id"]) for row in rows]
 
     def update_status(self, task_id: str, status: str) -> Task:
