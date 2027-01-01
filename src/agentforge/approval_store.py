@@ -152,9 +152,7 @@ class ApprovalStore:
             ).fetchall()
         return [self._from_row(row) for row in rows]
 
-    def _decide(
-        self, request_id: str, status: str, note: str | None
-    ) -> ApprovalRequest:
+    def _decide(self, request_id: str, status: str, note: str | None) -> ApprovalRequest:
         if note is not None and not isinstance(note, str):
             raise ValueError("Decision note must be a string")
         request = self.get_request(request_id)
