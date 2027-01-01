@@ -170,5 +170,4 @@ def collect_repository_context(
             continue
         selected.append((relative, content))
         total += len(content)
-    skipped += max(0, len(candidates) - len(selected))
     return RepositoryContext(str(root), tuple(selected), skipped, total)
