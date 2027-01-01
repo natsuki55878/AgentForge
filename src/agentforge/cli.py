@@ -142,6 +142,12 @@ def _run_workflow(args: argparse.Namespace) -> int:
     print(f"Workflow {result.id}: {result.status}")
     print(f"Task ID: {result.task_id}")
     print(f"Roles: {' -> '.join(step.role for step in result.steps)}")
+    if result.researcher_report:
+        print("Researcher report:")
+        for finding in result.researcher_report["findings"]:
+            print(f"- {finding}")
+        for recommendation in result.researcher_report["recommendations"]:
+            print(f"Recommendation: {recommendation}")
     if result.architecture:
         print("Architecture proposal:")
         print(result.architecture["design_summary"])
@@ -273,10 +279,11 @@ def build_parser() -> argparse.ArgumentParser:
         decision_parser.set_defaults(handler=_run_approval_decide, decision=decision)
 
     workflow_parser = subparsers.add_parser(
-        "workflow", help="run the Orchestrator -> Developer -> Reviewer -> QA workflow"
+        "workflow",
+        help="run the Orchestrator -> Researcher -> Architect -> Developer -> Reviewer -> QA workflow",
     )
     workflow_subparsers = workflow_parser.add_subparsers(dest="workflow_command", required=True)
-    workflow_run = workflow_subparsers.add_parser("run", help="run a four-role workflow")
+    workflow_run = workflow_subparsers.add_parser("run", help="run a six-role workflow")
     workflow_run.add_argument("task")
     workflow_run.add_argument("--database", default="agentforge.db")
     workflow_run.add_argument("--base-url", default=None)
