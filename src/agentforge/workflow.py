@@ -152,7 +152,7 @@ def _string_list(data: dict[str, Any], key: str, role: str) -> list[str]:
 class WorkflowRunner:
     """Run conditional debugging and a human-gated software workflow."""
 
-    def __init__(self, model: TextModel, database: str | Path = "agentforge.db", role_directory: str | Path = "roles") -> None:
+    def __init__(\n        self,\n        model: TextModel,\n        database: str | Path = "agentforge.db",\n        role_directory: str | Path = "roles",\n    ) -> None:
         self.model = model
         self.role_directory = Path(role_directory)
         self._repository_context = ""
@@ -525,7 +525,7 @@ class WorkflowRunner:
             "reviewer_report": run.reviewer_report,
             "documentation_report": run.documentation_report,
             "actual_sandbox_test_execution": evidence,
-            "evidence_note": "The test output above is execution evidence supplied by the sandbox test runner. Do not describe unrun checks as executed.",
+            "evidence_note": (\n                "The test output above is execution evidence supplied by the sandbox test runner. " \n                "Do not describe unrun checks as executed."\n            ),
         })
         qa = self._ask("qa", qa_context)
         if qa.get("verdict") not in {"pass", "needs_changes"}:
