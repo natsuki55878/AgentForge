@@ -4,15 +4,17 @@
 
 AgentForge is an open-source Python project intended to explore how specialized agents can collaborate on software-engineering tasks. The project is being developed incrementally, with explicit verification and human review.
 
-> **Project status:** early development. This repository currently contains only the Phase 0 Python package foundation and CI setup. It does not yet implement agents, orchestration, model calls, task persistence, sandboxing, or an OpenHands integration.
+> **Project status:** early development. Phase 1 provides nine declarative agent role specifications and a local validator. Agents are not executable yet; model calls, orchestration, task persistence, sandboxing, and OpenHands integration are not implemented.
 
 ## Current capabilities
 
 - Installable Python package.
 - `agentforge --version` command.
+- Nine TOML role specifications in `roles/`.
+- `agentforge validate` checks required role files, fields, types, and handoff references.
 - Automated tests and lint/format checks in GitHub Actions.
 
-Nothing beyond the items above should be considered implemented.
+Role specifications describe intended responsibilities and boundaries. They do not grant permissions or execute actions.
 
 ## Requirements
 
@@ -47,11 +49,21 @@ Install the package:
 python -m pip install -e ".[dev]"
 ```
 
-Check the installed command:
+## Validate role specifications
+
+Validate the default `roles/` directory:
 
 ```bash
-agentforge --version
+agentforge validate
 ```
+
+Or specify another directory:
+
+```bash
+agentforge validate path/to/roles
+```
+
+The command exits with status `0` when all nine required role files are valid and non-zero when errors are found.
 
 ## Development checks
 
@@ -61,6 +73,7 @@ Run the same checks used by CI:
 ruff check .
 ruff format --check .
 pytest
+agentforge validate
 ```
 
 ## Development phases
@@ -90,7 +103,7 @@ A phase is complete only when its stated checks have been run and their results 
 
 ## Contributing
 
-Contributions are welcome. Keep changes focused, include tests where appropriate, and report exactly which checks you ran. See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidance.
+Contributions are welcome. Keep changes focused, include tests where appropriate, and report exactly which checks you ran.
 
 ## License
 
