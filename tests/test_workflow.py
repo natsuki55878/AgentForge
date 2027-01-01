@@ -674,7 +674,6 @@ def test_workflow_includes_repository_context_and_persists_it_for_resume(tmp_pat
     assert "_repository_context" in result.steps[0].output
 
 
-
 def test_qa_reassessment_receives_actual_test_execution_evidence(tmp_path) -> None:
     from agentforge.approval_store import ApprovalStore
     from agentforge.test_runner import TestExecutionResult
