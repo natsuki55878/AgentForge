@@ -6,6 +6,7 @@ so AgentForge core remains usable on Python 3.11 without OpenHands installed.
 
 from __future__ import annotations
 
+import shlex
 import sys
 import uuid
 
@@ -95,3 +96,64 @@ class OpenHandsDockerBackend:
                 stderr=result.stderr,
                 timed_out=result.timeout_occurred,
             )
+
+
+
+    def execute_tests(
+        self,
+        *,
+        workspace: str,
+        command,
+        timeout_seconds: float,
+        max_output_chars: int,
+    ):
+        """Run an approved argv test command in a prepared disposable Docker image."""
+        if sys.version_info < (3, 12):
+            raise OpenHandsUnavailableError(
+                "OpenHands SDK integration requires Python 3.12 or newer."
+            )
+        if not self.working_dir or workspace != self.working_dir:
+            raise SandboxConfigurationError(
+                "Test workspace must exactly match the configured container working directory"
+            )
+        if not command or any(not isinstance(part, str) or not part for part in command):
+            raise ValueError("command must be a non-empty argument sequence")
+        if timeout_seconds <= 0 or max_output_chars <= 0:
+            raise ValueError("Timeout and output limit must be positive")
+        try:
+            from openhands.workspace import DockerWorkspace
+        except ImportError as exc:
+            raise OpenHandsUnavailableError(
+                "Install AgentForge with the 'openhands' extra on Python 3.12+."
+            ) from exc
+
+        from agentforge.test_runner import TestExecutionResult
+
+        with DockerWorkspace(
+            server_image=self.server_image,
+            platform=self.platform,
+            working_dir=self.working_dir,
+            public=False,
+            volumes=[],
+            forward_env=[],
+            extra_ports=False,
+            enable_gpu=False,
+        ) as docker_workspace:
+            result = docker_workspace.execute_command(
+                shlex.join(list(command)),
+                cwd=self.working_dir,
+                timeout=timeout_seconds,
+            )
+        stdout = result.stdout or ""
+        stderr = result.stderr or ""
+        truncated = len(stdout) + len(stderr) > max_output_chars
+        stdout = stdout[:max_output_chars]
+        stderr = stderr[:max(0, max_output_chars - len(stdout))]
+        return TestExecutionResult(
+            command=tuple(command),
+            exit_code=result.exit_code,
+            stdout=stdout,
+            stderr=stderr,
+            timed_out=result.timeout_occurred,
+            truncated=truncated,
+        )
