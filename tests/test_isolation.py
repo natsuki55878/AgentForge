@@ -69,7 +69,7 @@ def test_rejected_patch_never_reaches_backend(tmp_path):
     with ApprovalStore(":memory:") as approvals:
         request = create_patch_approval(approvals, workflow_id="run-1", patch=patch)
         approvals.reject(request.id)
-        executor = SandboxExecutor(config, backend, approvals)
+        executor = SandboxExecutor(config, backend, approvals, database=tmp_path / "sandbox.db")
         with pytest.raises(ApprovalDecisionError, match="current status: rejected"):
             executor.execute_approved_patch(
                 workflow_id="run-1", approval_request_id=request.id, patch=patch
@@ -85,7 +85,7 @@ def test_approval_is_bound_to_workflow_and_exact_patch(tmp_path):
     with ApprovalStore(":memory:") as approvals:
         request = create_patch_approval(approvals, workflow_id="run-1", patch=patch)
         approvals.approve(request.id)
-        executor = SandboxExecutor(config, backend, approvals)
+        executor = SandboxExecutor(config, backend, approvals, database=tmp_path / "sandbox.db")
         with pytest.raises(ApprovalDecisionError, match="does not match"):
             executor.execute_approved_patch(
                 workflow_id="run-2", approval_request_id=request.id, patch=patch
