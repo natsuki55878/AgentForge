@@ -4,7 +4,7 @@
 
 AgentForge is an open-source Python project intended to explore how specialized agents can collaborate on software-engineering tasks. The project is being developed incrementally, with explicit verification and human review.
 
-> **Project status:** early development. Phase 1 provides nine declarative agent role specifications and a local validator. Agents are not executable yet; model calls, orchestration, task persistence, sandboxing, and OpenHands integration are not implemented.
+> **Project status:** early development. Phases 1–2 provide nine declarative role specifications, a validator, and a configurable OpenAI-compatible chat model client. The agents are not orchestrated or executable as a team yet; task persistence, approval gates, sandboxing, and OpenHands integration are not implemented.
 
 ## Current capabilities
 
@@ -82,7 +82,7 @@ The project is intentionally being built one phase at a time:
 
 1. **Foundation:** accurate project documentation, Python package skeleton, and CI.
 2. **Agent specifications:** nine role definitions and a validator.
-3. **Model client:** configurable endpoint, API key, and model, tested with a fake provider before a real call.
+3. **Model client:** configurable OpenAI-compatible endpoint, environment-based API key, and model; fake-provider tests are in place. A real endpoint call remains optional and has not been run.
 4. **Task state:** durable task records and dependencies.
 5. **Human approval:** risky actions require explicit approval.
 6. **Workflow:** Orchestrator → Developer → QA on a small sample bug.
