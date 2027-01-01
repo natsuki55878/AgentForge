@@ -158,10 +158,10 @@ _ROLE_PROMPTS = {
     ),
     "qa": (
         "You are QA. Independently assess the proposed patch against every acceptance criterion "
-        "and consider the Reviewer report. You cannot execute code in this workflow, so do not "
+        "and consider both Security and Reviewer reports. You cannot execute code in this workflow, so do not "
         "claim tests ran. Return only JSON with 'verdict' equal to 'pass' or 'needs_changes', "
         "a non-empty string-array 'findings', and a non-empty string-array 'criteria_results'. "
-        "Do not mark the workflow acceptable if the Reviewer reports unresolved required changes. "
+        "Do not mark the workflow acceptable if Security reports critical/high findings or unresolved required changes, or if the Reviewer reports unresolved required changes. "
         "Be conservative when evidence is insufficient."
     ),
 }
