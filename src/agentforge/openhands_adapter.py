@@ -162,7 +162,6 @@ class OpenHandsDockerBackend:
             truncated=truncated,
         )
 
-
     def execute_patch_and_tests(
         self,
         *,
