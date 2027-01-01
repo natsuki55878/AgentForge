@@ -654,3 +654,22 @@ def test_workflow_events_are_persisted_for_completed_stages(tmp_path):
         event.event_type == "stage_completed" and event.stage == "researcher" for event in events
     )
     assert events[-1].event_type == "approval_required"
+
+
+
+def test_workflow_includes_repository_context_and_persists_it_for_resume(tmp_path) -> None:
+    repository = tmp_path / "repository"
+    repository.mkdir()
+    (repository / "sample.py").write_text("def answer(): return 42", encoding="utf-8")
+    (repository / ".env").write_text("SECRET_VALUE=never-send", encoding="utf-8")
+    model = FakeModel(successful_responses())
+    database = tmp_path / "repo-context.db"
+
+    with WorkflowRunner(model, database) as runner:
+        result = runner.run("Fix sample.py", repo=repository)
+
+    assert result.status == "awaiting_approval"
+    assert "sample.py" in model.calls[0][1]["content"]
+    assert "def answer" in model.calls[0][1]["content"]
+    assert "never-send" not in model.calls[0][1]["content"]
+    assert "_repository_context" in result.steps[0].output
