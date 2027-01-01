@@ -4,7 +4,7 @@
 
 AgentForge is an open-source Python project intended to explore how specialized agents can collaborate on software-engineering tasks. The project is being developed incrementally, with explicit verification and human review.
 
-> **Project status:** early development. Phases 1–5 provide nine declarative role specifications, a validator, a configurable OpenAI-compatible chat model client, SQLite-backed task state, a human approval-request mechanism, and a bounded Orchestrator → Developer → QA workflow. The workflow proposes a patch and records QA's review; it does not apply patches or execute code. Sandboxing and OpenHands integration are not implemented.
+> **Project status:** early development. Phases 1–6 provide nine declarative role specifications, a validator, a configurable OpenAI-compatible chat model client, SQLite-backed task state, a human approval-request mechanism, and a bounded Orchestrator → Developer → Reviewer → QA workflow. The workflow proposes a patch and records independent review reports; it does not apply patches or execute code. Sandboxing and OpenHands integration are not implemented.
 
 ## Current capabilities
 
@@ -13,11 +13,11 @@ AgentForge is an open-source Python project intended to explore how specialized 
 - Configurable OpenAI-compatible text chat client. A real endpoint call is optional.
 - SQLite task storage with dependency validation and ready-task discovery.
 - Persistent human approval requests with explicit approve/reject decisions and a fail-closed check.
-- Three-role workflow: Orchestrator defines an assignment and acceptance criteria, Developer proposes a patch, and QA reviews it.
+- Four-role workflow: Orchestrator defines an assignment and acceptance criteria, Developer proposes a patch, Reviewer independently checks correctness and scope, and QA assesses the patch and review report.
 - Persistent workflow history, proposed patch, and QA report.
 - Automated tests and lint/format checks in GitHub Actions.
 
-The workflow does not edit repository files, apply patches, run tests, or execute generated code. QA reviews the proposal based on the supplied context and must not claim runtime verification.
+The workflow does not edit repository files, apply patches, run tests, or execute generated code. Reviewer and QA assess the proposal based on supplied context and must not claim runtime verification. A passing QA verdict cannot override unresolved Reviewer-required changes.
 
 ## Requirements
 
@@ -79,7 +79,7 @@ agentforge approval reject REQUEST_ID --note "Needs changes"
 
 Approval requests record a proposed action and exact JSON payload. Only explicit decisions change their status. The approval mechanism records authorization but does not execute actions. Never store credentials, tokens, private data, or secrets in approval payloads.
 
-## Run the three-role workflow
+## Run the four-role workflow
 
 Configure a model endpoint and API key using environment variables:
 
@@ -105,13 +105,14 @@ agentforge workflow run "Fix the off-by-one bug in example.py"
 
 Options include `--base-url`, `--model`, `--api-key-env`, `--timeout`, and `--database`. The default endpoint is `http://localhost:8080/v1`; the model name must be supplied with `--model` or `AGENTFORGE_MODEL`. The key is read from `AGENTFORGE_API_KEY` by default.
 
-The workflow makes three sequential model calls:
+The workflow makes four sequential model calls:
 
 1. **Orchestrator:** returns a bounded assignment and acceptance criteria.
 2. **Developer:** returns a summary, changed-file list, and proposed unified diff or illustrative patch.
-3. **QA:** returns a `pass` or `needs_changes` verdict, findings, and criterion-by-criterion review.
+3. **Reviewer:** independently checks correctness, edge cases, maintainability, scope, and evidence. It returns findings, required changes, and a verdict.
+4. **QA:** assesses the patch against the criteria and considers the Reviewer report.
 
-The command prints the proposed patch and QA findings. A `pass` means QA's model-based review accepted the proposal, not that tests were run or that the patch was applied. The workflow records its run history in SQLite. The Python API exposes `WorkflowRunner.run()`, `get_run()`, and `list_runs()`.
+The command prints the proposed patch, Reviewer findings and required changes, and QA findings. A completed workflow requires both Reviewer and QA to return `pass` with no unresolved required changes. This is still model-based review, not proof that tests were run or that the patch was applied. The workflow records its run history in SQLite. The Python API exposes `WorkflowRunner.run()`, `get_run()`, `list_runs()`, `reviewer_report`, and `qa_report`.
 
 Example with a fake model in tests:
 
@@ -158,7 +159,7 @@ agentforge validate
 3. **Model client:** configurable OpenAI-compatible client with fake-provider tests.
 4. **Task state:** durable task records and dependencies.
 5. **Human approval:** persistent requests and fail-closed approval check.
-6. **First workflow:** Orchestrator → Developer → QA, with a proposed patch and model-based QA report. No patch application or code execution.
+6. **First workflow:** Orchestrator → Developer → QA, with a proposed patch and model-based QA report. No patch application or code execution.\n7. **Additional agents:** Reviewer has been added as an independent gate before QA. Further roles are introduced and evaluated incrementally.
 7. **Additional agents:** introduce and evaluate roles incrementally.
 8. **Isolation and OpenHands:** sandboxed execution and a verified OpenHands adapter.
 9. **Evaluation:** reproducible single-agent versus team benchmarks.
