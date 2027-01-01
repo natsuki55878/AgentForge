@@ -50,9 +50,7 @@ def test_trailing_slash_is_normalized(monkeypatch, config):
     monkeypatch.setenv("AGENTFORGE_API_KEY", "test-secret")
     config = ModelConfig(base_url="https://example.test/v1/", model="test-model")
     client = make_client(
-        lambda request: httpx.Response(
-            200, json={"choices": [{"message": {"content": "ok"}}]}
-        ),
+        lambda request: httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]}),
         config,
     )
     assert client.complete([{"role": "user", "content": "Hi"}]) == "ok"
@@ -164,9 +162,7 @@ def test_malformed_responses_raise_clear_error(monkeypatch, config, body):
 
 def test_invalid_json_response_raises_clear_error(monkeypatch, config):
     monkeypatch.setenv("AGENTFORGE_API_KEY", "test-secret")
-    client = make_client(
-        lambda request: httpx.Response(200, content=b"not json"), config
-    )
+    client = make_client(lambda request: httpx.Response(200, content=b"not json"), config)
     with pytest.raises(ModelResponseError):
         client.complete([{"role": "user", "content": "Hi"}])
     client.close()
