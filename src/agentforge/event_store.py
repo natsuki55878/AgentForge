@@ -47,7 +47,7 @@ class EventStore:
             )
             self._connection.execute(
                 "CREATE INDEX IF NOT EXISTS idx_workflow_events_run "
-                "ON workflow_events(workflow_run_id, rowid)"
+                "ON workflow_events(workflow_run_id)"
             )
 
     def record(
