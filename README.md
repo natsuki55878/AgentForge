@@ -159,8 +159,8 @@ agentforge validate
 3. **Model client:** configurable OpenAI-compatible client with fake-provider tests.
 4. **Task state:** durable task records and dependencies.
 5. **Human approval:** persistent requests and fail-closed approval check.
-6. **First workflow:** Orchestrator → Developer → QA, with a proposed patch and model-based QA report. No patch application or code execution.\n7. **Additional agents:** Reviewer has been added as an independent gate before QA. Further roles are introduced and evaluated incrementally.
-7. **Additional agents:** introduce and evaluate roles incrementally.
+6. **First workflow:** Orchestrator → Developer → Reviewer → QA, with a proposed patch and independent model-based reviews. No patch application or code execution.
+7. **Additional agents:** introduce Researcher, Architect, Debugger, Security, and Documentation incrementally, measuring each contribution.
 8. **Isolation and OpenHands:** sandboxed execution and a verified OpenHands adapter.
 9. **Evaluation:** reproducible single-agent versus team benchmarks.
 
