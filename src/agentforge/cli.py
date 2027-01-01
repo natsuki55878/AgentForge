@@ -281,7 +281,8 @@ def build_parser() -> argparse.ArgumentParser:
     workflow_parser = subparsers.add_parser(
         "workflow",
         help=(
-            "run the Orchestrator -> Researcher -> Architect -> Developer -> Reviewer -> QA workflow"
+            "run the Orchestrator -> Researcher -> Architect -> Developer -> "
+            "Reviewer -> QA workflow"
         ),
     )
     workflow_subparsers = workflow_parser.add_subparsers(dest="workflow_command", required=True)
