@@ -146,8 +146,11 @@ def _run_workflow(args: argparse.Namespace) -> int:
         print("Architecture proposal:")
         print(result.architecture["design_summary"])
         print(f"Human approval request: {result.approval_request_id}")
-    print("Proposed patch (not applied):")
-    print(result.proposed_patch)
+    if result.proposed_patch:
+        print("Proposed patch (not applied):")
+        print(result.proposed_patch)
+    else:
+        print("No patch proposed yet; workflow is waiting for architecture approval.")
     if result.reviewer_report:
         print("Reviewer report:")
         print(result.reviewer_report["verdict"])
