@@ -231,7 +231,9 @@ def _run_case(case: _Case) -> EvaluationResult:
             if case.behaviour == "malformed":
                 actual = "malformed_rejected"
                 details = str(exc)
-                schema_valid = True
+                schema_valid = "findings" in str(exc)
+                task_type_correct = schema_valid
+                routing_correct = schema_valid
             else:
                 actual = "workflow_error"
                 details = str(exc)
