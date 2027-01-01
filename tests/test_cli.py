@@ -121,7 +121,6 @@ def test_evaluate_cli_runs_offline_and_writes_report(tmp_path, capsys) -> None:
     assert report["summary"]["failed"] == 0
 
 
-
 def test_workflow_inspection_commands_report_missing_runs(tmp_path, capsys):
     database = str(tmp_path / "inspection.db")
     assert main(["workflow", "show", "missing", "--database", database]) == 1
