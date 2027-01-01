@@ -240,7 +240,7 @@ class SandboxExecutor:
                 workspace=str(workspace), status="timed_out",
             )
             raise SandboxExecutionError("Sandbox execution timed out") from exc
-        except Exception:
+        except Exception as exc:
             self._record(
                 execution_id=execution_id, workflow_id=workflow_id,
                 approval_request_id=approval_request_id, digest=digest,
