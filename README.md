@@ -282,7 +282,8 @@ agentforge validate
 6. **First workflow:** human-gated Orchestrator → Researcher → conditional Debugger → Architect → Developer → Security → Reviewer → Documentation → QA workflow. No patch application or code execution.
 7. **Isolation and OpenHands:** opt-in sandbox boundary, exact-patch execution approval, and optional OpenHands DockerWorkspace adapter.
 8. **Evaluation:** reproducible single-agent versus team benchmarks.
-9. **Reliability and observability:** bounded model retries, persisted workflow events, and checkpoint-based recovery after downstream interruptions.\n10. **Real engineering loop:** repository-aware prompts, TOML-driven role instructions, approval-bound sandbox test execution, and QA reassessment using actual test output. The real-provider trial requires a configured provider credential and prepared sandbox image; no real-model trial is claimed until one has actually run.
+9. **Reliability and observability:** bounded model retries, persisted workflow events, and checkpoint-based recovery after downstream interruptions.
+10. **Real engineering loop:** repository-aware prompts, TOML-driven role instructions, approval-bound sandbox test execution, and QA reassessment using actual test output. The real-provider trial requires a configured provider credential and prepared sandbox image; no real-model trial is claimed until one has actually run.
 
 ## Safety and privacy
 
