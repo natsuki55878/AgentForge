@@ -5,7 +5,9 @@ from __future__ import annotations
 import dataclasses
 import fnmatch
 import os
+import re
 from pathlib import Path
+
 
 DEFAULT_EXCLUDES = {
     ".git",
@@ -34,6 +36,7 @@ SECRET_NAMES = {
 }
 SECRET_SUFFIXES = {".pem", ".key", ".p12", ".pfx", ".keystore"}
 SECRET_FRAGMENTS = ("secret", "credential", "token", "password", "private_key")
+QUERY_STOPWORDS = {"the", "and", "for", "with", "from", "into", "fix", "bug", "issue"}
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -77,17 +80,24 @@ def _ignored(relative: str, patterns: list[str]) -> bool:
 def collect_repository_context(
     repository: str | Path,
     *,
+    query: str = "",
     max_files: int = 40,
     max_file_chars: int = 12_000,
     max_total_chars: int = 80_000,
+    max_scan_files: int = 2_000,
 ) -> RepositoryContext:
-    """Read bounded UTF-8 source context without following symlinks or reading secrets."""
+    """Read task-relevant, bounded UTF-8 context without following symlinks or reading secrets."""
     root = Path(repository).expanduser().resolve(strict=True)
     if not root.is_dir():
         raise ValueError("Repository path must be a directory")
-    if min(max_files, max_file_chars, max_total_chars) <= 0:
+    if min(max_files, max_file_chars, max_total_chars, max_scan_files) <= 0:
         raise ValueError("Repository context limits must be positive")
 
+    terms = {
+        term.lower()
+        for term in re.findall(r"[a-zA-Z][a-zA-Z0-9_]{2,}", query)
+        if term.lower() not in QUERY_STOPWORDS
+    }
     patterns: list[str] = []
     ignore_file = root / ".gitignore"
     if ignore_file.is_file() and not ignore_file.is_symlink():
@@ -101,9 +111,10 @@ def collect_repository_context(
         except (OSError, UnicodeError):
             patterns = []
 
-    selected: list[tuple[str, str]] = []
-    total = 0
+    candidates: list[tuple[int, str, str]] = []
     skipped = 0
+    scanned = 0
+    scan_limit_reached = False
     for current, dirs, files in os.walk(root, followlinks=False):
         current_path = Path(current)
         dirs[:] = [
@@ -114,12 +125,14 @@ def collect_repository_context(
             and not _ignored((current_path / item).relative_to(root).as_posix(), patterns)
         ]
         for filename in sorted(files):
+            scanned += 1
+            if scanned > max_scan_files:
+                skipped += 1
+                scan_limit_reached = True
+                break
             path = current_path / filename
             relative = path.relative_to(root).as_posix()
             if path.is_symlink() or _is_secret(path) or _ignored(relative, patterns):
-                skipped += 1
-                continue
-            if len(selected) >= max_files:
                 skipped += 1
                 continue
             try:
@@ -134,18 +147,28 @@ def collect_repository_context(
                 skipped += 1
                 continue
             content = content[:max_file_chars]
-            remaining = max_total_chars - total
-            if remaining <= 0:
-                skipped += 1
-                continue
-            content = content[:remaining]
-            if not content:
-                skipped += 1
-                continue
-            selected.append((relative, content))
-            total += len(content)
-            if total >= max_total_chars:
-                break
-        if total >= max_total_chars:
+            searchable = f"{relative}\n{content}".lower()
+            score = sum(term in relative.lower() for term in terms) * 4
+            score += sum(term in searchable for term in terms)
+            if relative in {"README.md", "pyproject.toml", "package.json"}:
+                score += 1
+            candidates.append((score, relative, content))
+        if scan_limit_reached:
             break
+
+    candidates.sort(key=lambda item: (-item[0], item[1]))
+    selected: list[tuple[str, str]] = []
+    total = 0
+    for _, relative, content in candidates:
+        if len(selected) >= max_files or total >= max_total_chars:
+            skipped += 1
+            continue
+        remaining = max_total_chars - total
+        content = content[:remaining]
+        if not content:
+            skipped += 1
+            continue
+        selected.append((relative, content))
+        total += len(content)
+    skipped += max(0, len(candidates) - len(selected))
     return RepositoryContext(str(root), tuple(selected), skipped, total)
