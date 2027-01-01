@@ -245,6 +245,71 @@ def _run_workflow_resume(args: argparse.Namespace) -> int:
     return 0 if result.status == "completed" else 1
 
 
+def _run_workflow_show(args: argparse.Namespace) -> int:
+    try:
+        with WorkflowRunner(_NoopModel(), args.database) as runner:
+            result = runner.get_run(args.run_id)
+    except (KeyError, ValueError) as exc:
+        print(f"Workflow lookup failed: {exc}")
+        return 1
+    print(f"Workflow {result.id}: {result.status}")
+    print(f"Task: {result.task}")
+    print(f"Task ID: {result.task_id}")
+    print(f"Created: {result.created_at}")
+    print(f"Completed stages: {', '.join(step.role for step in result.steps) or '(none)'}")
+    print(f"Architecture approval: {result.approval_request_id or '(not created)'}")
+    return 0
+
+
+def _run_workflow_events(args: argparse.Namespace) -> int:
+    try:
+        with WorkflowRunner(_NoopModel(), args.database) as runner:
+            events = runner.list_events(args.run_id)
+    except (KeyError, ValueError) as exc:
+        print(f"Workflow event lookup failed: {exc}")
+        return 1
+    if not events:
+        print("No workflow events found.")
+        return 0
+    for event in events:
+        print(
+            f"{event.occurred_at}  {event.event_type}  "
+            f"stage={event.stage} status={event.status} metadata={event.metadata}"
+        )
+    return 0
+
+
+class _NoopModel:
+    """Model placeholder for read-only workflow inspection commands."""
+
+    def complete(self, messages: list[dict[str, str]]) -> str:
+        raise RuntimeError("Read-only workflow command unexpectedly requested a model call")
+
+
+def _run_workflow_recover(args: argparse.Namespace) -> int:
+    base_url = args.base_url or os.environ.get("AGENTFORGE_BASE_URL", "http://localhost:8080/v1")
+    model_name = args.model or os.environ.get("AGENTFORGE_MODEL", "")
+    if not model_name:
+        print("Set --model or AGENTFORGE_MODEL before recovering a workflow.")
+        return 2
+    config = ModelConfig(
+        base_url=base_url,
+        model=model_name,
+        api_key_env=args.api_key_env,
+        timeout_seconds=args.timeout,
+    )
+    try:
+        with ModelClient(config) as model:
+            with WorkflowRunner(model, args.database) as runner:
+                result = runner.recover(args.run_id)
+    except (ModelClientError, WorkflowError, ValueError, KeyError) as exc:
+        print(f"Workflow recovery failed: {exc}")
+        return 1
+    print(f"Workflow {result.id}: {result.status}")
+    print(f"Completed stages: {', '.join(step.role for step in result.steps)}")
+    return 0 if result.status == "completed" else 1
+
+
 def _run_evaluate(args: argparse.Namespace) -> int:
     try:
         report = evaluate_suite(args.suite, args.output)
@@ -383,6 +448,31 @@ def build_parser() -> argparse.ArgumentParser:
     workflow_resume.add_argument("--api-key-env", default="AGENTFORGE_API_KEY")
     workflow_resume.add_argument("--timeout", type=float, default=60.0)
     workflow_resume.set_defaults(handler=_run_workflow_resume)
+
+    workflow_show = workflow_subparsers.add_parser(
+        "show", help="show persisted workflow status and completed stages"
+    )
+    workflow_show.add_argument("run_id")
+    workflow_show.add_argument("--database", default="agentforge.db")
+    workflow_show.set_defaults(handler=_run_workflow_show)
+
+    workflow_events = workflow_subparsers.add_parser(
+        "events", help="show persisted operational events for a workflow"
+    )
+    workflow_events.add_argument("run_id")
+    workflow_events.add_argument("--database", default="agentforge.db")
+    workflow_events.set_defaults(handler=_run_workflow_events)
+
+    workflow_recover = workflow_subparsers.add_parser(
+        "recover", help="recover a failed or interrupted approved workflow"
+    )
+    workflow_recover.add_argument("run_id")
+    workflow_recover.add_argument("--database", default="agentforge.db")
+    workflow_recover.add_argument("--base-url", default=None)
+    workflow_recover.add_argument("--model", default=None)
+    workflow_recover.add_argument("--api-key-env", default="AGENTFORGE_API_KEY")
+    workflow_recover.add_argument("--timeout", type=float, default=60.0)
+    workflow_recover.set_defaults(handler=_run_workflow_recover)
 
     return parser
 
