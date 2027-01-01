@@ -117,7 +117,9 @@ class SandboxExecutor:
         self.config = config
         self.backend = backend
         self.approvals = approvals
-        self.database = ":memory:" if str(database) == ":memory:" else str(Path(database).expanduser())
+        self.database = (
+            ":memory:" if str(database) == ":memory:" else str(Path(database).expanduser())
+        )
         if self.database != ":memory:":
             Path(self.database).parent.mkdir(parents=True, exist_ok=True)
         self._history = sqlite3.connect(self.database)
@@ -164,8 +166,15 @@ class SandboxExecutor:
                     updated_at = excluded.updated_at
                 """,
                 (
-                    execution_id, workflow_id, approval_request_id, digest,
-                    workspace, status, result_json, now, now,
+                    execution_id,
+                    workflow_id,
+                    approval_request_id,
+                    digest,
+                    workspace,
+                    status,
+                    result_json,
+                    now,
+                    now,
                 ),
             )
 
@@ -197,10 +206,7 @@ class SandboxExecutor:
     ) -> ExecutionResult:
         workspace = self.config.validated_workspace()
         digest = patch_digest(patch)
-        try:
-            approval = self.approvals.require_approved(approval_request_id)
-        except ApprovalDecisionError:
-            raise
+        approval = self.approvals.require_approved(approval_request_id)
         payload = approval.payload
         expected = {
             "workflow_id": workflow_id,
@@ -234,7 +240,7 @@ class SandboxExecutor:
                 workspace=str(workspace), status="timed_out",
             )
             raise SandboxExecutionError("Sandbox execution timed out") from exc
-        except Exception as exc:
+        except Exception:
             self._record(
                 execution_id=execution_id, workflow_id=workflow_id,
                 approval_request_id=approval_request_id, digest=digest,
@@ -253,9 +259,13 @@ class SandboxExecutor:
             sort_keys=True,
         )
         self._record(
-            execution_id=execution_id, workflow_id=workflow_id,
-            approval_request_id=approval_request_id, digest=digest,
-            workspace=str(workspace), status="completed", result_json=safe_result,
+            execution_id=execution_id,
+            workflow_id=workflow_id,
+            approval_request_id=approval_request_id,
+            digest=digest,
+            workspace=str(workspace),
+            status="timed_out" if result.timed_out else "completed",
+            result_json=safe_result,
         )
         return ExecutionResult(
             execution_id=execution_id,
@@ -274,8 +284,6 @@ def execution_result_json(result: ExecutionResult) -> str:
             "execution_id": result.execution_id,
             "workspace": result.workspace,
             "exit_code": result.exit_code,
-            "stdout": result.stdout,
-            "stderr": result.stderr,
             "timed_out": result.timed_out,
         },
         sort_keys=True,
