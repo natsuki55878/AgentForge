@@ -107,3 +107,20 @@ def validate_roles(directory: str | Path = "roles") -> list[str]:
                 )
 
     return errors
+
+
+
+def load_role_prompt(role_id: str, directory: str | Path = "roles") -> str:
+    """Load the authoritative system prompt from a validated role TOML file."""
+    if role_id not in REQUIRED_ROLE_IDS:
+        raise ValueError(f"Unknown role id: {role_id}")
+    file_path = Path(directory) / f"{role_id}.toml"
+    try:
+        with file_path.open("rb") as role_file:
+            data = tomllib.load(role_file)
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        raise ValueError(f"Cannot load role specification {file_path}") from exc
+    prompt = data.get("prompt")
+    if not isinstance(prompt, str) or not prompt.strip():
+        raise ValueError(f"Role specification {file_path} requires a non-empty prompt")
+    return prompt.strip()
