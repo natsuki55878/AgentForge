@@ -4,7 +4,7 @@
 
 AgentForge is an open-source Python project intended to explore how specialized agents can collaborate on software-engineering tasks. The project is being developed incrementally, with explicit verification and human review.
 
-> **Project status:** early development. Phases 1–2 provide nine declarative role specifications, a validator, and a configurable OpenAI-compatible chat model client. The agents are not orchestrated or executable as a team yet; task persistence, approval gates, sandboxing, and OpenHands integration are not implemented.
+> **Project status:** early development. Phases 1–3 provide nine declarative role specifications, a validator, a configurable OpenAI-compatible chat model client, and SQLite-backed task state with dependency tracking. The agents are not orchestrated or executable as a team yet; approval gates, sandboxing, and OpenHands integration are not implemented.
 
 ## Current capabilities
 
@@ -12,9 +12,11 @@ AgentForge is an open-source Python project intended to explore how specialized 
 - `agentforge --version` command.
 - Nine TOML role specifications in `roles/`.
 - `agentforge validate` checks required role files, fields, types, and handoff references.
+- Configurable OpenAI-compatible text chat client. A real endpoint call remains optional and has not been run.
+- SQLite task storage with persistent task records, statuses, dependency validation, cycle detection, and ready-task discovery.
 - Automated tests and lint/format checks in GitHub Actions.
 
-Role specifications describe intended responsibilities and boundaries. They do not grant permissions or execute actions.
+Role specifications describe intended responsibilities and boundaries. They do not grant permissions or execute actions. Task readiness is informational: AgentForge does not automatically execute ready tasks.
 
 ## Requirements
 
@@ -64,6 +66,58 @@ agentforge validate path/to/roles
 ```
 
 The command exits with status `0` when all nine required role files are valid and non-zero when errors are found.
+
+## Manage tasks
+
+Tasks are stored in a local SQLite database named `agentforge.db` by default. The database is created automatically and persists between CLI invocations.
+
+Create and inspect tasks:
+
+```bash
+agentforge task add "Implement login" --description "Add the login flow"
+agentforge task list
+agentforge task show TASK_ID
+agentforge task ready
+```
+
+Use a different database with the global task option:
+
+```bash
+agentforge task --database ./state/tasks.db list
+```
+
+The Python API also supports dependencies and status updates:
+
+```python
+from agentforge.task_store import TaskStore
+
+with TaskStore("agentforge.db") as store:
+    prerequisite = store.create_task("Define API")
+    implementation = store.create_task("Implement API")
+    store.add_dependency(implementation.id, prerequisite.id)
+    store.update_status(prerequisite.id, "completed")
+    ready = store.ready_tasks()
+```
+
+Supported statuses are `pending`, `in_progress`, `completed`, `blocked`, and `failed`. A task is considered ready when it is pending and every direct dependency is completed. Circular dependencies and self-dependencies are rejected. This phase stores task state only; it does not run agents or enforce human approval.
+
+## Model client
+
+The model client uses an OpenAI-compatible chat-completions endpoint. Configure it with a base URL, model name, and an environment variable containing the API key:
+
+```python
+from agentforge.model_client import ModelClient, ModelConfig
+
+config = ModelConfig(
+    base_url="http://localhost:8080/v1",
+    model="your-model-name",
+)
+with ModelClient(config) as client:
+    answer = client.complete([{"role": "user", "content": "Hello"}])
+    print(answer)
+```
+
+Set the key in the environment as `AGENTFORGE_API_KEY` (or set `api_key_env` to another environment-variable name). Never put keys in source files, prompts, or logs. The initial client supports text-only, non-streaming responses.
 
 ## Development checks
 
