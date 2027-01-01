@@ -631,6 +631,11 @@ def test_recovery_does_not_bypass_pending_architecture_approval(tmp_path):
     model = FakeModel(successful_responses())
     with WorkflowRunner(model, database) as runner:
         paused = runner.run("Fix the off-by-one bug.")
+        with runner._history:
+            runner._history.execute(
+                "UPDATE workflow_runs SET status = 'failed' WHERE id = ?",
+                (paused.id,),
+            )
         with pytest.raises(WorkflowError, match="still pending"):
             runner.recover(paused.id)
         assert len(model.calls) == 4
