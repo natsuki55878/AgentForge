@@ -656,7 +656,6 @@ def test_workflow_events_are_persisted_for_completed_stages(tmp_path):
     assert events[-1].event_type == "approval_required"
 
 
-
 def test_workflow_includes_repository_context_and_persists_it_for_resume(tmp_path) -> None:
     repository = tmp_path / "repository"
     repository.mkdir()
@@ -680,13 +679,16 @@ def test_qa_reassessment_receives_actual_test_execution_evidence(tmp_path) -> No
     from agentforge.approval_store import ApprovalStore
     from agentforge.test_runner import TestExecutionResult
 
-    model = FakeModel(successful_responses() + [
-        {
-            "verdict": "pass",
-            "findings": ["Actual sandbox test command passed."],
-            "criteria_results": ["Executed test suite exited with code 0."],
-        }
-    ])
+    model = FakeModel(
+        successful_responses()
+        + [
+            {
+                "verdict": "pass",
+                "findings": ["Actual sandbox test command passed."],
+                "criteria_results": ["Executed test suite exited with code 0."],
+            }
+        ]
+    )
     database = tmp_path / "qa-evidence.db"
     with WorkflowRunner(model, database) as runner:
         paused = runner.run("Fix the off-by-one bug.")
@@ -708,13 +710,16 @@ def test_failed_actual_test_evidence_blocks_qa_completion(tmp_path) -> None:
     from agentforge.approval_store import ApprovalStore
     from agentforge.test_runner import TestExecutionResult
 
-    model = FakeModel(successful_responses() + [
-        {
-            "verdict": "pass",
-            "findings": ["The test output was considered."],
-            "criteria_results": ["Review completed."],
-        }
-    ])
+    model = FakeModel(
+        successful_responses()
+        + [
+            {
+                "verdict": "pass",
+                "findings": ["The test output was considered."],
+                "criteria_results": ["Review completed."],
+            }
+        ]
+    )
     database = tmp_path / "qa-failed-evidence.db"
     with WorkflowRunner(model, database) as runner:
         paused = runner.run("Fix the off-by-one bug.")
