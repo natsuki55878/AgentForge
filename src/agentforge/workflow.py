@@ -1,4 +1,4 @@
-"""A human-gated Orchestrator -> Researcher -> Architect -> Developer -> Reviewer -> QA workflow."""
+"""A human-gated workflow with conditional debugging and architecture approval."""
 
 from __future__ import annotations
 
@@ -53,6 +53,20 @@ class WorkflowRun:
         return {}
 
     @property
+    def debugger_report(self) -> dict[str, Any]:
+        for step in self.steps:
+            if step.role == "debugger":
+                return step.output
+        return {}
+
+    @property
+    def task_type(self) -> str:
+        for step in self.steps:
+            if step.role == "orchestrator":
+                return str(step.output.get("task_type", "unknown"))
+        return "unknown"
+
+    @property
     def architecture(self) -> dict[str, Any]:
         for step in self.steps:
             if step.role == "architect":
@@ -82,8 +96,18 @@ _ROLE_PROMPTS = {
     "orchestrator": (
         "You are the Orchestrator in a software engineering team. Turn the user's task "
         "into a narrow implementation assignment and measurable acceptance criteria. "
-        "Do not write code or claim tests were run. Return only a JSON object with "
-        "string field 'assignment' and non-empty string-array field 'acceptance_criteria'."
+        "Classify it with 'task_type' equal to 'bug', 'feature', 'refactor', or "
+        "'maintenance'. Do not write code or claim tests were run. Return only a JSON "
+        "object with string field 'assignment', non-empty string-array "
+        "'acceptance_criteria', and the required 'task_type'."
+    ),
+    "debugger": (
+        "You are the Debugger. Analyze only the supplied task, project context, source "
+        "snippets, and sanitized logs. Do not claim to execute code or reproduce behaviour. "
+        "Distinguish evidence from hypotheses. Return only JSON with non-empty string-array "
+        "'root_cause_hypotheses', non-empty string-array 'evidence', non-empty string "
+        "'reproduction_assessment', non-empty string 'suggested_fix', non-empty string-array "
+        "'regression_tests', and string-array 'uncertainties' (which may be empty)."
     ),
     "researcher": (
         "You are the Researcher. Gather task-relevant technical information from supplied "
@@ -166,7 +190,7 @@ def _string_list(data: dict[str, Any], key: str, role: str) -> list[str]:
 
 
 class WorkflowRunner:
-    """Run six model roles with an explicit human architecture-approval gate."""
+    """Run conditional debugging and a human-gated software workflow."""
 
     def __init__(self, model: TextModel, database: str | Path = "agentforge.db") -> None:
         self.model = model
@@ -263,12 +287,33 @@ class WorkflowRunner:
             self._validate_research(research)
             run = self._append(run, "researcher", research)
 
+            task_type = _required_string(orchestrator, "task_type", "orchestrator")
+            if task_type not in {"bug", "feature", "refactor", "maintenance"}:
+                raise WorkflowError(
+                    "orchestrator task_type must be bug, feature, refactor, or maintenance"
+                )
+
+            debugger_report = {}
+            if task_type == "bug":
+                debugger_context = json.dumps(
+                    {
+                        "task": run.task,
+                        "assignment": assignment,
+                        "acceptance_criteria": criteria,
+                        "researcher_report": research,
+                    }
+                )
+                debugger_report = self._ask("debugger", debugger_context)
+                self._validate_debugger(debugger_report)
+                run = self._append(run, "debugger", debugger_report)
+
             architect_context = json.dumps(
                 {
                     "task": run.task,
                     "assignment": assignment,
                     "acceptance_criteria": criteria,
                     "researcher_report": research,
+                    "debugger_report": debugger_report,
                 }
             )
             architecture = self._ask("architect", architect_context)
@@ -314,6 +359,19 @@ class WorkflowRunner:
                 not isinstance(item, str) or not item.strip() for item in value
             ):
                 raise WorkflowError(f"researcher output requires a '{field}' string array")
+
+    @staticmethod
+    def _validate_debugger(report: dict[str, Any]) -> None:
+        _string_list(report, "root_cause_hypotheses", "debugger")
+        _string_list(report, "evidence", "debugger")
+        _required_string(report, "reproduction_assessment", "debugger")
+        _required_string(report, "suggested_fix", "debugger")
+        _string_list(report, "regression_tests", "debugger")
+        uncertainties = report.get("uncertainties")
+        if not isinstance(uncertainties, list) or any(
+            not isinstance(item, str) or not item.strip() for item in uncertainties
+        ):
+            raise WorkflowError("debugger output requires an 'uncertainties' string array")
 
     @staticmethod
     def _validate_architecture(architecture: dict[str, Any]) -> None:
