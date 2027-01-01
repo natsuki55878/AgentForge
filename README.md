@@ -184,9 +184,7 @@ from agentforge.workflow import WorkflowRunner
 # Create both approval requests, then obtain explicit human approval
 # through the approval CLI before executing anything.
 with ApprovalStore("agentforge.db") as approvals:
-    patch_request = create_patch_approval(
-        approvals, workflow_id=workflow_id, patch=approved_patch
-    )
+    patch_request = create_patch_approval(approvals, workflow_id=workflow_id, patch=approved_patch)
     test_request = create_test_approval(
         approvals, workflow_id=workflow_id, command=["python", "-m", "pytest", "-q"]
     )
