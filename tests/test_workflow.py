@@ -157,7 +157,9 @@ def test_workflow_waits_for_architecture_approval_then_completes(tmp_path) -> No
     assert len(model.calls) == 8
     assert "approved_architecture" in model.calls[4][1]["content"]
     assert "proposed_patch" in model.calls[5][1]["content"]
+    assert "Security reviewer" in model.calls[5][0]["content"]
     assert "independent code Reviewer" in model.calls[6][0]["content"]
+    assert sum(step.role == "security" for step in result.steps) == 1
     assert "security_report" in model.calls[7][1]["content"]
 
     with TaskStore(database) as tasks:
