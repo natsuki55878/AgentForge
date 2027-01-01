@@ -20,12 +20,8 @@ class FakeSandbox:
 
 
 def test_test_runner_captures_backend_execution_output() -> None:
-    backend = FakeSandbox(
-        TestExecutionResult(("pytest", "-q"), 0, "3 passed", "", False, False)
-    )
-    result = run_approved_tests(
-        backend=backend, workspace="/workspace", command=["pytest", "-q"]
-    )
+    backend = FakeSandbox(TestExecutionResult(("pytest", "-q"), 0, "3 passed", "", False, False))
+    result = run_approved_tests(backend=backend, workspace="/workspace", command=["pytest", "-q"])
     assert result.passed
     assert result.exit_code == 0
     assert "3 passed" in result.stdout
@@ -51,18 +47,30 @@ def test_test_runner_requires_exact_human_approval() -> None:
         request = create_test_approval(approvals, workflow_id="wf-1", command=command)
         with pytest.raises(ApprovalDecisionError):
             run_tests_with_approval(
-                approvals=approvals, approval_request_id=request.id, workflow_id="wf-1",
-                backend=backend, workspace="/workspace", command=command,
+                approvals=approvals,
+                approval_request_id=request.id,
+                workflow_id="wf-1",
+                backend=backend,
+                workspace="/workspace",
+                command=command,
             )
         approvals.approve(request.id)
         result = run_tests_with_approval(
-            approvals=approvals, approval_request_id=request.id, workflow_id="wf-1",
-            backend=backend, workspace="/workspace", command=command,
+            approvals=approvals,
+            approval_request_id=request.id,
+            workflow_id="wf-1",
+            backend=backend,
+            workspace="/workspace",
+            command=command,
         )
         assert result.passed
         with pytest.raises(ApprovalDecisionError, match="does not match"):
             run_tests_with_approval(
-                approvals=approvals, approval_request_id=request.id, workflow_id="wf-2",
-                backend=backend, workspace="/workspace", command=command,
+                approvals=approvals,
+                approval_request_id=request.id,
+                workflow_id="wf-2",
+                backend=backend,
+                workspace="/workspace",
+                command=command,
             )
         assert len(backend.calls) == 1
