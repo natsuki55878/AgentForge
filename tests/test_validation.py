@@ -22,9 +22,7 @@ human_approval_required = false
 def _write_roles(directory: Path) -> None:
     directory.mkdir()
     for role_id in REQUIRED_ROLE_IDS:
-        (directory / f"{role_id}.toml").write_text(
-            _valid_role(role_id), encoding="utf-8"
-        )
+        (directory / f"{role_id}.toml").write_text(_valid_role(role_id), encoding="utf-8")
 
 
 def test_all_nine_role_specs_validate(tmp_path: Path) -> None:
