@@ -262,7 +262,7 @@ def test_invalid_architecture_fails_before_approval_is_created(tmp_path) -> None
     responses[1] = {"design_summary": "Incomplete design"}
     model = FakeModel(responses)
     with WorkflowRunner(model, tmp_path / "agentforge.db") as runner:
-        with pytest.raises(WorkflowError, match="components"):
+        with pytest.raises(WorkflowError, match="data_flow"):
             runner.run("Fix a bug.")
         assert runner.list_runs()[0].status == "failed"
 
