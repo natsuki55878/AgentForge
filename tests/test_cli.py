@@ -74,7 +74,9 @@ def test_approval_commands_create_reviewable_requests(tmp_path, capsys) -> None:
     assert main(["approval", "--database", database, "show", request.id]) == 0
     assert "run_tests" in capsys.readouterr().out
 
-    assert main(["approval", "--database", database, "approve", request.id, "--note", "Reviewed"]) == 0
+    assert main(
+        ["approval", "--database", database, "approve", request.id, "--note", "Reviewed"]
+    ) == 0
     assert "approved" in capsys.readouterr().out
 
     assert main(["approval", "--database", database, "reject", request.id]) == 1
