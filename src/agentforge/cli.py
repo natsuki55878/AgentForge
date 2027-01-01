@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 from collections.abc import Sequence
 
 from agentforge import __version__
@@ -11,8 +12,10 @@ from agentforge.approval_store import (
     ApprovalNotFoundError,
     ApprovalStore,
 )
+from agentforge.model_client import ModelClient, ModelConfig, ModelClientError
 from agentforge.task_store import TaskNotFoundError, TaskStore
 from agentforge.validation import REQUIRED_ROLE_IDS, validate_roles
+from agentforge.workflow import WorkflowError, WorkflowRunner
 
 
 def _run_validate(args: argparse.Namespace) -> int:
@@ -116,6 +119,39 @@ def _run_approval_decide(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_workflow(args: argparse.Namespace) -> int:
+    base_url = args.base_url or os.environ.get("AGENTFORGE_BASE_URL", "http://localhost:8080/v1")
+    model_name = args.model or os.environ.get("AGENTFORGE_MODEL", "")
+    if not model_name:
+        print("Set --model or AGENTFORGE_MODEL before running a workflow.")
+        return 2
+    config = ModelConfig(
+        base_url=base_url,
+        model=model_name,
+        api_key_env=args.api_key_env,
+        timeout_seconds=args.timeout,
+    )
+    try:
+        with ModelClient(config) as model:
+            with WorkflowRunner(model, args.database) as runner:
+                result = runner.run(args.task)
+    except (ModelClientError, WorkflowError, ValueError) as exc:
+        print(f"Workflow failed: {exc}")
+        return 1
+
+    print(f"Workflow {result.id}: {result.status}")
+    print(f"Task ID: {result.task_id}")
+    print(f"Roles: {' -> '.join(step.role for step in result.steps)}")
+    print("Proposed patch (not applied):")
+    print(result.proposed_patch)
+    if result.qa_report:
+        print("QA report:")
+        print(result.qa_report["verdict"])
+        for finding in result.qa_report["findings"]:
+            print(f"- {finding}")
+    return 0 if result.status == "completed" else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the command-line argument parser."""
     parser = argparse.ArgumentParser(
@@ -189,6 +225,21 @@ def build_parser() -> argparse.ArgumentParser:
         decision_parser.add_argument("request_id")
         decision_parser.add_argument("--note", default=None)
         decision_parser.set_defaults(handler=_run_approval_decide, decision=decision)
+
+    workflow_parser = subparsers.add_parser(
+        "workflow", help="run the Orchestrator -> Developer -> QA workflow"
+    )
+    workflow_subparsers = workflow_parser.add_subparsers(
+        dest="workflow_command", required=True
+    )
+    workflow_run = workflow_subparsers.add_parser("run", help="run a three-role workflow")
+    workflow_run.add_argument("task")
+    workflow_run.add_argument("--database", default="agentforge.db")
+    workflow_run.add_argument("--base-url", default=None)
+    workflow_run.add_argument("--model", default=None)
+    workflow_run.add_argument("--api-key-env", default="AGENTFORGE_API_KEY")
+    workflow_run.add_argument("--timeout", type=float, default=60.0)
+    workflow_run.set_defaults(handler=_run_workflow)
 
     return parser
 
