@@ -568,8 +568,7 @@ class WorkflowRunner:
         _string_list(qa, "criteria_results", "qa")
         run = self._append(run, "qa", qa)
         blocking_security = any(
-            finding["severity"] in {"critical", "high"}
-            for finding in security["findings"]
+            finding["severity"] in {"critical", "high"} for finding in security["findings"]
         )
         accepted = (
             verdict == "pass"
