@@ -17,10 +17,17 @@ class TestExecutionResult:
     stderr: str
     timed_out: bool
     truncated: bool
+    patch_applied: bool = True
+    tests_executed: bool = True
 
     @property
     def passed(self) -> bool:
-        return self.exit_code == 0 and not self.timed_out
+        return (
+            self.patch_applied
+            and self.tests_executed
+            and self.exit_code == 0
+            and not self.timed_out
+        )
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -31,6 +38,8 @@ class TestExecutionResult:
             "timed_out": self.timed_out,
             "truncated": self.truncated,
             "passed": self.passed,
+            "patch_applied": self.patch_applied,
+            "tests_executed": self.tests_executed,
         }
 
 
@@ -117,3 +126,65 @@ def run_tests_with_approval(
         max_output_chars=max_output_chars,
         network_enabled=network_enabled,
     )
+
+
+
+class PatchAndTestExecutionBackend(Protocol):
+    """Backend that applies one approved patch and tests it in the same sandbox."""
+
+    def execute_patch_and_tests(
+        self,
+        *,
+        workspace: str,
+        patch: str,
+        command: Sequence[str],
+        timeout_seconds: float,
+        max_output_chars: int,
+        network_enabled: bool,
+    ) -> TestExecutionResult: ...
+
+
+def run_patch_and_tests_with_approval(
+    *,
+    approvals: ApprovalStore,
+    patch_approval_request_id: str,
+    test_approval_request_id: str,
+    workflow_id: str,
+    patch: str,
+    backend: PatchAndTestExecutionBackend,
+    workspace: str,
+    command: Sequence[str],
+    timeout_seconds: float = 300,
+    max_output_chars: int = 20_000,
+    network_enabled: bool = False,
+) -> TestExecutionResult:
+    """Apply an exact approved patch and run an exact approved test command in one sandbox."""
+    from agentforge.isolation import patch_digest
+
+    patch_approval = approvals.require_approved(patch_approval_request_id)
+    expected_patch = {
+        "workflow_id": workflow_id,
+        "patch_sha256": patch_digest(patch),
+        "patch": patch,
+    }
+    if patch_approval.action != "execute_proposed_patch" or patch_approval.payload != expected_patch:
+        raise ApprovalDecisionError("Patch approval does not match this workflow and exact patch")
+
+    test_approval = approvals.require_approved(test_approval_request_id)
+    expected_test = {"workflow_id": workflow_id, "command": list(command)}
+    if test_approval.action != "run_approved_tests" or test_approval.payload != expected_test:
+        raise ApprovalDecisionError("Test approval does not match this workflow and exact command")
+
+    result = backend.execute_patch_and_tests(
+        workspace=workspace,
+        patch=patch,
+        command=tuple(command),
+        timeout_seconds=timeout_seconds,
+        max_output_chars=max_output_chars,
+        network_enabled=network_enabled,
+    )
+    if not isinstance(result, TestExecutionResult):
+        raise TypeError("Sandbox backend must return TestExecutionResult")
+    if result.command != tuple(command):
+        raise ValueError("Sandbox backend returned evidence for a different test command")
+    return result
