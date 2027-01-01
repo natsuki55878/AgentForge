@@ -167,7 +167,10 @@ def run_patch_and_tests_with_approval(
         "patch_sha256": patch_digest(patch),
         "patch": patch,
     }
-    if patch_approval.action != "execute_proposed_patch" or patch_approval.payload != expected_patch:
+    if (
+        patch_approval.action != "execute_proposed_patch"
+        or patch_approval.payload != expected_patch
+    ):
         raise ApprovalDecisionError("Patch approval does not match this workflow and exact patch")
 
     test_approval = approvals.require_approved(test_approval_request_id)
