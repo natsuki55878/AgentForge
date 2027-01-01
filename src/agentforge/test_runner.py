@@ -7,6 +7,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Sequence
 
+from agentforge.approval_store import ApprovalDecisionError, ApprovalStore
+
 
 @dataclass(frozen=True, slots=True)
 class TestExecutionResult:
@@ -70,3 +72,39 @@ def run_approved_tests(
         stdout = stdout[:max_output_chars]
         stderr = stderr[:max(0, max_output_chars - len(stdout))]
         return TestExecutionResult(tuple(command), -1, stdout, stderr, True, truncated)
+
+
+
+def create_test_approval(approvals: ApprovalStore, *, workflow_id: str, command: Sequence[str]):
+    """Create a second human approval request for one exact test command."""
+    normalized = list(command)
+    if not workflow_id.strip() or not normalized or any(not part for part in normalized):
+        raise ValueError("workflow_id and a non-empty test command are required")
+    return approvals.create_request(
+        action="run_approved_tests",
+        description="Approve this exact test command in the isolated workspace",
+        payload={"workflow_id": workflow_id, "command": normalized},
+    )
+
+
+def run_tests_with_approval(
+    *,
+    approvals: ApprovalStore,
+    approval_request_id: str,
+    workflow_id: str,
+    workspace: str | Path,
+    command: Sequence[str],
+    timeout_seconds: float = 300,
+    max_output_chars: int = 20_000,
+) -> TestExecutionResult:
+    """Verify exact human approval before running the test command."""
+    approval = approvals.require_approved(approval_request_id)
+    expected = {"workflow_id": workflow_id, "command": list(command)}
+    if approval.action != "run_approved_tests" or approval.payload != expected:
+        raise ApprovalDecisionError("Test approval does not match this workflow and exact command")
+    return run_approved_tests(
+        workspace=workspace,
+        command=command,
+        timeout_seconds=timeout_seconds,
+        max_output_chars=max_output_chars,
+    )
