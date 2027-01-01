@@ -165,6 +165,20 @@ AgentForge core continues to support Python 3.11. On Python 3.11 the optional de
 
 **Important isolation limits:** Docker is not a perfect security boundary. The OpenHands adapter requires explicit network opt-in because its agent-server connection uses Docker networking. Restrict container egress at the Docker host/firewall, use disposable images and data, avoid secrets in the image, and do not expose the agent server publicly. Do not treat this adapter as safe for arbitrary hostile workloads without additional hardening. Docker-backed integration tests are not part of ordinary CI.
 
+## Deterministic evaluation
+
+Run the offline scripted benchmark suite without an API key or Docker:
+
+```bash
+agentforge evaluate
+agentforge evaluate --suite core
+agentforge evaluate --output benchmark-results.json
+```
+
+The core suite checks task classification, conditional Debugger routing, architecture approval rejection, Security/Reviewer/Documentation/QA blockers, malformed agent output, pending approvals, and exact approval binding. It reports classification, routing, approval-gate and schema-handling metrics, workflow outcome accuracy, model-call count, and local orchestration duration.
+
+These are deterministic workflow-contract tests using scripted model responses. They do not measure real-model reasoning or code quality, do not apply patches, and do not execute generated code. Timing is not provider latency. The JSON report identifies this mode and lists its limitations.
+
 ## Model client
 
 The underlying client uses an OpenAI-compatible chat-completions endpoint:
