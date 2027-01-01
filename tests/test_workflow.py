@@ -31,7 +31,11 @@ def successful_responses() -> list[dict]:
         },
         {
             "summary": "Corrected the loop boundary.",
-            "patch": "--- a/example.py\n+++ b/example.py\n@@\n- for i in range(len(items) - 1):\n+ for i in range(len(items)):",
+            "patch": (
+                "--- a/example.py\\n+++ b/example.py\\n@@\\n"
+                "- for i in range(len(items) - 1):\\n"
+                "+ for i in range(len(items)):"
+            ),
             "changed_files": ["example.py"],
         },
         {
