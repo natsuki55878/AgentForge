@@ -12,6 +12,7 @@ from agentforge.approval_store import (
     ApprovalNotFoundError,
     ApprovalStore,
 )
+from agentforge.evaluation import evaluate_suite
 from agentforge.model_client import ModelClient, ModelClientError, ModelConfig
 from agentforge.task_store import TaskNotFoundError, TaskStore
 from agentforge.validation import REQUIRED_ROLE_IDS, validate_roles
@@ -244,6 +245,27 @@ def _run_workflow_resume(args: argparse.Namespace) -> int:
     return 0 if result.status == "completed" else 1
 
 
+def _run_evaluate(args: argparse.Namespace) -> int:
+    try:
+        report = evaluate_suite(args.suite, args.output)
+    except (OSError, ValueError) as exc:
+        print(f"Evaluation failed: {exc}")
+        return 1
+    summary = report["summary"]
+    print(
+        f"Evaluation suite '{report['suite']}': "
+        f"{summary['passed']}/{summary['total']} passed"
+    )
+    for name, value in report["metrics"].items():
+        print(f"{name}: {value}")
+    if args.output:
+        print(f"JSON report: {args.output}")
+    for result in report["results"]:
+        status = "PASS" if result["passed"] else "FAIL"
+        print(f"[{status}] {result['case_id']}: {result['actual']}")
+    return 0 if summary["failed"] == 0 else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the command-line argument parser."""
     parser = argparse.ArgumentParser(
@@ -317,6 +339,23 @@ def build_parser() -> argparse.ArgumentParser:
         decision_parser.add_argument("request_id")
         decision_parser.add_argument("--note", default=None)
         decision_parser.set_defaults(handler=_run_approval_decide, decision=decision)
+
+    evaluate_parser = subparsers.add_parser(
+        "evaluate",
+        help="run deterministic offline workflow benchmarks",
+    )
+    evaluate_parser.add_argument(
+        "--suite",
+        choices=("core",),
+        default="core",
+        help="evaluation suite to run (default: core)",
+    )
+    evaluate_parser.add_argument(
+        "--output",
+        default=None,
+        help="optional path for a machine-readable JSON report",
+    )
+    evaluate_parser.set_defaults(handler=_run_evaluate)
 
     workflow_parser = subparsers.add_parser(
         "workflow",
