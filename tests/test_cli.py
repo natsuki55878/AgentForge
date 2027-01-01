@@ -86,3 +86,9 @@ def test_approval_commands_create_reviewable_requests(tmp_path, capsys) -> None:
 def test_approval_cli_reports_unknown_request(tmp_path, capsys) -> None:
     assert main(["approval", "--database", str(tmp_path / "approvals.db"), "show", "missing"]) == 1
     assert "Approval request not found" in capsys.readouterr().out
+
+
+def test_workflow_cli_requires_model_name(tmp_path, capsys, monkeypatch) -> None:
+    monkeypatch.delenv("AGENTFORGE_MODEL", raising=False)
+    assert main(["workflow", "run", "--database", str(tmp_path / "workflow.db"), "Fix a bug"]) == 2
+    assert "AGENTFORGE_MODEL" in capsys.readouterr().out
