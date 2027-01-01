@@ -235,8 +235,10 @@ def _run_workflow_resume(args: argparse.Namespace) -> int:
     if result.reviewer_report:
         print(f"Reviewer: {result.reviewer_report['verdict']}")
     if result.documentation_report:
-        print(f"Documentation: {len(result.documentation_report['updates'])} proposed updates, "
-              f"{len(result.documentation_report['required_changes'])} required changes")
+        print(
+            f"Documentation: {len(result.documentation_report['updates'])} proposed updates, "
+            f"{len(result.documentation_report['required_changes'])} required changes"
+        )
     if result.qa_report:
         print(f"QA: {result.qa_report['verdict']}")
     return 0 if result.status == "completed" else 1
