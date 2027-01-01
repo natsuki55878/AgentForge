@@ -37,7 +37,6 @@ def test_validate_command_fails_for_missing_directory(capsys) -> None:
     assert "Role validation failed" in capsys.readouterr().out
 
 
-
 def test_task_add_and_list_commands_use_persistent_database(tmp_path, capsys) -> None:
     database = tmp_path / "tasks.db"
 
