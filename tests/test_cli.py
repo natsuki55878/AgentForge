@@ -94,9 +94,7 @@ def test_workflow_cli_requires_model_name(tmp_path, capsys, monkeypatch) -> None
     assert "AGENTFORGE_MODEL" in capsys.readouterr().out
 
 
-def test_workflow_resume_requires_model_name(
-    tmp_path, capsys, monkeypatch
-) -> None:
+def test_workflow_resume_requires_model_name(tmp_path, capsys, monkeypatch) -> None:
     monkeypatch.delenv("AGENTFORGE_MODEL", raising=False)
     result = main(
         [
