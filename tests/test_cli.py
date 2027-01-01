@@ -59,3 +59,28 @@ def test_task_ready_command_reports_empty_store(tmp_path, capsys) -> None:
 def test_task_show_reports_missing_id(tmp_path, capsys) -> None:
     assert main(["task", "--database", str(tmp_path / "tasks.db"), "show", "missing"]) == 1
     assert "Task not found" in capsys.readouterr().out
+
+
+def test_approval_commands_create_reviewable_requests(tmp_path, capsys) -> None:
+    database = str(tmp_path / "approvals.db")
+    from agentforge.approval_store import ApprovalStore
+
+    with ApprovalStore(database) as store:
+        request = store.create_request("run_tests", "Run unit tests", {"suite": "unit"})
+
+    assert main(["approval", "--database", database, "list", "--pending"]) == 0
+    assert request.id in capsys.readouterr().out
+
+    assert main(["approval", "--database", database, "show", request.id]) == 0
+    assert "run_tests" in capsys.readouterr().out
+
+    assert main(["approval", "--database", database, "approve", request.id, "--note", "Reviewed"]) == 0
+    assert "approved" in capsys.readouterr().out
+
+    assert main(["approval", "--database", database, "reject", request.id]) == 1
+    assert "already approved" in capsys.readouterr().out
+
+
+def test_approval_cli_reports_unknown_request(tmp_path, capsys) -> None:
+    assert main(["approval", "--database", str(tmp_path / "approvals.db"), "show", "missing"]) == 1
+    assert "Approval request not found" in capsys.readouterr().out
