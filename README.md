@@ -182,7 +182,7 @@ agentforge validate
 4. **Task state:** durable task records and dependencies.
 5. **Human approval:** persistent requests and fail-closed approval check.
 6. **First workflow:** Orchestrator → Researcher → conditional Debugger → Architect → Developer → Reviewer → QA, with explicit human approval of the architecture before implementation. No patch application or code execution.
-7. **Additional agents:** introduce Debugger, Security, and Documentation incrementally, measuring each contribution.
+7. **Additional agents:** introduce Security and Documentation incrementally, measuring each contribution.
 8. **Isolation and OpenHands:** sandboxed execution and a verified OpenHands adapter.
 9. **Evaluation:** reproducible single-agent versus team benchmarks.
 
