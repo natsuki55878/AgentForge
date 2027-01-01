@@ -523,7 +523,10 @@ class WorkflowRunner:
                 tasks.update_status(run.task_id, "failed")
             self._save(failed)
             self._events.record(
-                run.id, "stage_failed", "workflow", "failed",
+                run.id,
+                "stage_failed",
+                "workflow",
+                "failed",
                 {"error_type": type(exc).__name__},
             )
             raise
