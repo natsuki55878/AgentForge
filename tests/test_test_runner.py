@@ -5,8 +5,8 @@ from agentforge.test_runner import (
     TestExecutionResult,
     create_test_approval,
     run_approved_tests,
-    run_tests_with_approval,
     run_patch_and_tests_with_approval,
+    run_tests_with_approval,
 )
 
 
