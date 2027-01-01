@@ -139,8 +139,12 @@ def test_invalid_agent_output_fails_and_records_partial_history(tmp_path) -> Non
         ]
     )
     with WorkflowRunner(model, tmp_path / "agentforge.db") as runner:
+        paused = runner.run("Fix the sample bug.")
+        from agentforge.approval_store import ApprovalStore
+        with ApprovalStore(tmp_path / "agentforge.db") as approvals:
+            approvals.approve(paused.approval_request_id)
         with pytest.raises(WorkflowError, match="patch"):
-            runner.run("Fix the sample bug.")
+            runner.resume(paused.id)
         runs = runner.list_runs()
 
     assert len(runs) == 1
@@ -166,20 +170,25 @@ def test_empty_task_is_rejected(tmp_path) -> None:
 
 def test_reviewer_blocking_finding_prevents_overall_pass(tmp_path) -> None:
     responses = successful_responses()
-    responses[4] = {
+    responses[3] = {
         "verdict": "needs_changes",
         "findings": ["The patch does not handle an empty collection safely."],
         "required_changes": ["Add an empty-collection regression case."],
     }
     # QA cannot override an unresolved Reviewer requirement.
-    responses[3] = {
+    responses[4] = {
         "verdict": "pass",
         "findings": ["The acceptance criteria appear satisfied."],
         "criteria_results": ["Criterion 1: satisfied.", "Criterion 2: satisfied."],
     }
     model = FakeModel(responses)
-    with WorkflowRunner(model, tmp_path / "agentforge.db") as runner:
-        result = runner.run("Fix the sample boundary bug.")
+    database = tmp_path / "agentforge.db"
+    with WorkflowRunner(model, database) as runner:
+        paused = runner.run("Fix the sample boundary bug.")
+        from agentforge.approval_store import ApprovalStore
+        with ApprovalStore(database) as approvals:
+            approvals.approve(paused.approval_request_id)
+        result = runner.resume(paused.id)
 
     assert result.status == "needs_changes"
     assert result.reviewer_report["required_changes"]
