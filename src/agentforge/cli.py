@@ -436,7 +436,7 @@ def build_parser() -> argparse.ArgumentParser:
     workflow_run.add_argument("--model", default=None)
     workflow_run.add_argument("--api-key-env", default="AGENTFORGE_API_KEY")
     workflow_run.add_argument("--timeout", type=float, default=60.0)
-    workflow_run.add_argument("--repo", default=None, help="repository directory to inspect for bounded source context")
+    workflow_run.add_argument(\n        "--repo",\n        default=None,\n        help="repository directory to inspect for bounded source context",\n    )
     workflow_run.set_defaults(handler=_run_workflow)
 
     workflow_resume = workflow_subparsers.add_parser(
