@@ -7,7 +7,6 @@ import fnmatch
 import os
 from pathlib import Path
 
-
 DEFAULT_EXCLUDES = {
     ".git", ".hg", ".svn", ".venv", "venv", "__pycache__", "node_modules",
     "dist", "build", ".mypy_cache", ".pytest_cache", ".ruff_cache",
