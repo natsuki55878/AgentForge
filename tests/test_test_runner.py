@@ -1,5 +1,3 @@
-from pathlib import Path
-
 import pytest
 
 from agentforge.approval_store import ApprovalDecisionError, ApprovalStore
