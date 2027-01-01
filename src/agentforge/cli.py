@@ -185,6 +185,16 @@ def _run_workflow(args: argparse.Namespace) -> int:
             print(f"- {finding}")
         for change in result.reviewer_report["required_changes"]:
             print(f"Required change: {change}")
+    if result.documentation_report:
+        print("Documentation report:")
+        for update in result.documentation_report["updates"]:
+            print(f"Proposed update: {update}")
+        for example in result.documentation_report["examples"]:
+            print(f"Example: {example}")
+        for limitation in result.documentation_report["limitations"]:
+            print(f"Limitation: {limitation}")
+        for change in result.documentation_report["required_changes"]:
+            print(f"Required documentation change: {change}")
     if result.qa_report:
         print("QA report:")
         print(result.qa_report["verdict"])
@@ -224,6 +234,9 @@ def _run_workflow_resume(args: argparse.Namespace) -> int:
             print(f"[{finding['severity']}] {finding['affected_assets']}: {finding['rationale']}")
     if result.reviewer_report:
         print(f"Reviewer: {result.reviewer_report['verdict']}")
+    if result.documentation_report:
+        print(f"Documentation: {len(result.documentation_report['updates'])} proposed updates, "
+              f"{len(result.documentation_report['required_changes'])} required changes")
     if result.qa_report:
         print(f"QA: {result.qa_report['verdict']}")
     return 0 if result.status == "completed" else 1
@@ -307,7 +320,7 @@ def build_parser() -> argparse.ArgumentParser:
         "workflow",
         help=(
             "run the Orchestrator -> Researcher -> conditional Debugger -> "
-            "Architect -> Developer -> Reviewer -> QA workflow"
+            "Architect -> Developer -> Security -> Reviewer -> Documentation -> QA workflow"
         ),
     )
     workflow_subparsers = workflow_parser.add_subparsers(dest="workflow_command", required=True)
