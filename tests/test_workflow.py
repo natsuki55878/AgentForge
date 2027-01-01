@@ -97,7 +97,11 @@ def test_workflow_waits_for_architecture_approval_then_completes(tmp_path) -> No
         recovered = reopened.get_run(result.id)
 
     assert [step.role for step in result.steps] == [
-        "orchestrator", "architect", "developer", "reviewer", "qa"
+        "orchestrator",
+        "architect",
+        "developer",
+        "reviewer",
+        "qa",
     ]
     assert result.status == "completed"
     assert "range(len(items))" in result.proposed_patch
@@ -222,7 +226,6 @@ def test_reviewer_malformed_output_fails_before_qa(tmp_path) -> None:
     assert len(model.calls) == 4
     assert [step.role for step in runs[0].steps] == ["orchestrator", "architect", "developer"]
     assert runs[0].status == "failed"
-
 
 
 def test_pending_architecture_cannot_resume(tmp_path) -> None:
