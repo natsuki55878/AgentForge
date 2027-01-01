@@ -207,9 +207,14 @@ def test_reviewer_malformed_output_fails_before_qa(tmp_path) -> None:
         # required_changes intentionally missing
     }
     model = FakeModel(responses)
-    with WorkflowRunner(model, tmp_path / "agentforge.db") as runner:
+    database = tmp_path / "agentforge.db"
+    with WorkflowRunner(model, database) as runner:
+        paused = runner.run("Fix the sample boundary bug.")
+        from agentforge.approval_store import ApprovalStore
+        with ApprovalStore(database) as approvals:
+            approvals.approve(paused.approval_request_id)
         with pytest.raises(WorkflowError, match="required_changes"):
-            runner.run("Fix the sample boundary bug.")
+            runner.resume(paused.id)
         runs = runner.list_runs()
 
     assert len(model.calls) == 4
