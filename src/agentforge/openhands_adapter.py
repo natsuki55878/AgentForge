@@ -97,7 +97,6 @@ class OpenHandsDockerBackend:
                 timed_out=result.timeout_occurred,
             )
 
-
     def execute_tests(
         self,
         *,
