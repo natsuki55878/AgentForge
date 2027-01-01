@@ -7,6 +7,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+
 DEFAULT_EXCLUDES = {
     ".git", ".hg", ".svn", ".venv", "venv", "__pycache__", "node_modules",
     "dist", "build", ".mypy_cache", ".pytest_cache", ".ruff_cache",
@@ -30,7 +31,10 @@ class RepositoryContext:
         sections = [f"Repository root: {self.root}"]
         for name, content in self.files:
             sections.append(f"\n--- {name} ---\n{content}")
-        sections.append(\n            f"\\nContext limits: {len(self.files)} files, {self.total_chars} characters; " \n            f"{self.skipped} files skipped."\n        )
+        sections.append(
+            f"\nContext limits: {len(self.files)} files, {self.total_chars} characters; "
+            f"{self.skipped} files skipped."
+        )
         return "\n".join(sections)
 
 
@@ -48,7 +52,11 @@ def _ignored(relative: str, patterns: list[str]) -> bool:
     parts = Path(relative).parts
     if any(part in DEFAULT_EXCLUDES for part in parts):
         return True
-    return any(\n        fnmatch.fnmatch(relative, pattern)\n        or fnmatch.fnmatch(Path(relative).name, pattern)\n        for pattern in patterns\n    )
+    return any(
+        fnmatch.fnmatch(relative, pattern)
+        or fnmatch.fnmatch(Path(relative).name, pattern)
+        for pattern in patterns
+    )
 
 
 def collect_repository_context(
@@ -69,8 +77,10 @@ def collect_repository_context(
     ignore_file = root / ".gitignore"
     if ignore_file.is_file() and not ignore_file.is_symlink():
         try:
+            lines = ignore_file.read_text(encoding="utf-8").splitlines()
             patterns = [
-                line.strip().lstrip("/")\n                for line in ignore_file.read_text(encoding="utf-8").splitlines()
+                line.strip().lstrip("/")
+                for line in lines
                 if line.strip() and not line.lstrip().startswith("#")
             ]
         except (OSError, UnicodeError):
@@ -82,7 +92,8 @@ def collect_repository_context(
     for current, dirs, files in os.walk(root, followlinks=False):
         current_path = Path(current)
         dirs[:] = [
-            item for item in dirs
+            item
+            for item in dirs
             if item not in DEFAULT_EXCLUDES
             and not (current_path / item).is_symlink()
             and not _ignored((current_path / item).relative_to(root).as_posix(), patterns)
