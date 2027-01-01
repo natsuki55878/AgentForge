@@ -163,9 +163,7 @@ class WorkflowRunner:
         return WorkflowRun(row[0], row[1], row[2], row[3], steps, row[5])
 
     def list_runs(self) -> list[WorkflowRun]:
-        rows = self._history.execute(
-            "SELECT id FROM workflow_runs ORDER BY rowid"
-        ).fetchall()
+        rows = self._history.execute("SELECT id FROM workflow_runs ORDER BY rowid").fetchall()
         return [self.get_run(row[0]) for row in rows]
 
     def _ask(self, role: str, task_context: str) -> dict[str, Any]:
@@ -245,9 +243,7 @@ class WorkflowRunner:
             self._save(run)
             return run
         except Exception:
-            failed = WorkflowRun(
-                run.id, run.task_id, run.task, "failed", run.steps, run.created_at
-            )
+            failed = WorkflowRun(run.id, run.task_id, run.task, "failed", run.steps, run.created_at)
             with TaskStore(self.database) as tasks:
                 tasks.update_status(run.task_id, "failed")
             self._save(failed)
