@@ -117,9 +117,10 @@ _ROLE_PROMPTS = {
         "arrays 'source_references' and 'open_questions' (these may be empty)."
     ),
     "architect": (
-        "You are the Architect. Use the Orchestrator assignment, acceptance criteria, and "
-        "Researcher report to create a concrete, maintainable technical design. Address relevant "
-        "findings and uncertainties. Do not implement code, invent repository facts, or claim "
+        "You are the Architect. Use the Orchestrator assignment, acceptance criteria, Researcher "
+        "report, and any supplied Debugger report to create a concrete, maintainable technical "
+        "design. Address relevant findings and uncertainties. Do not implement code, invent "
+        "repository facts, or claim "
         "tests ran. Return only JSON with non-empty string 'design_summary', "
         "non-empty string arrays 'components', 'interfaces', 'implementation_steps', 'trade_offs', "
         "and 'risks', plus a non-empty string 'data_flow'. Be explicit about assumptions."
@@ -274,6 +275,11 @@ class WorkflowRunner:
             orchestrator = self._ask("orchestrator", run.task)
             assignment = _required_string(orchestrator, "assignment", "orchestrator")
             criteria = _string_list(orchestrator, "acceptance_criteria", "orchestrator")
+            task_type = _required_string(orchestrator, "task_type", "orchestrator")
+            if task_type not in {"bug", "feature", "refactor", "maintenance"}:
+                raise WorkflowError(
+                    "orchestrator task_type must be bug, feature, refactor, or maintenance"
+                )
             run = self._append(run, "orchestrator", orchestrator)
 
             researcher_context = json.dumps(
@@ -286,12 +292,6 @@ class WorkflowRunner:
             research = self._ask("researcher", researcher_context)
             self._validate_research(research)
             run = self._append(run, "researcher", research)
-
-            task_type = _required_string(orchestrator, "task_type", "orchestrator")
-            if task_type not in {"bug", "feature", "refactor", "maintenance"}:
-                raise WorkflowError(
-                    "orchestrator task_type must be bug, feature, refactor, or maintenance"
-                )
 
             debugger_report = {}
             if task_type == "bug":
