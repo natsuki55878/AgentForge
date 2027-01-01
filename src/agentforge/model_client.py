@@ -54,6 +54,8 @@ class ModelConfig:
     timeout_seconds: float = 30.0
 
     def __post_init__(self) -> None:
+        if not isinstance(self.base_url, str):
+            raise ModelConfigurationError("base_url must be a string")
         parsed = urlsplit(self.base_url)
         if (
             not self.base_url.strip()
@@ -67,11 +69,16 @@ class ModelConfig:
             )
         if parsed.username or parsed.password:
             raise ModelConfigurationError("base_url must not contain embedded credentials")
-        if not self.model.strip():
-            raise ModelConfigurationError("model must not be empty")
-        if not self.api_key_env.strip():
-            raise ModelConfigurationError("api_key_env must not be empty")
-        if not math.isfinite(self.timeout_seconds) or self.timeout_seconds <= 0:
+        if not isinstance(self.model, str) or not self.model.strip():
+            raise ModelConfigurationError("model must be a non-empty string")
+        if not isinstance(self.api_key_env, str) or not self.api_key_env.strip():
+            raise ModelConfigurationError("api_key_env must be a non-empty string")
+        if (
+            isinstance(self.timeout_seconds, bool)
+            or not isinstance(self.timeout_seconds, (int, float))
+            or not math.isfinite(self.timeout_seconds)
+            or self.timeout_seconds <= 0
+        ):
             raise ModelConfigurationError("timeout_seconds must be a positive finite number")
 
 
@@ -149,7 +156,7 @@ class ModelClient:
                 raise ModelConfigurationError(f"message {index} must be a mapping")
             role = message.get("role")
             content = message.get("content")
-            if role not in allowed_roles:
+            if not isinstance(role, str) or role not in allowed_roles:
                 raise ModelConfigurationError(f"message {index} has an unsupported role")
             if not isinstance(content, str):
                 raise ModelConfigurationError(f"message {index} content must be text")
