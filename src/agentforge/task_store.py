@@ -118,7 +118,7 @@ class TaskStore:
 
     def list_tasks(self) -> list[Task]:
         """Return all tasks in creation order."""
-        rows = self._connection.execute("SELECT id FROM tasks ORDER BY created_at, id").fetchall()
+        rows = self._connection.execute("SELECT id FROM tasks ORDER BY rowid").fetchall()
         return [self.get_task(row["id"]) for row in rows]
 
     def update_status(self, task_id: str, status: str) -> Task:
@@ -177,7 +177,7 @@ class TaskStore:
                   JOIN tasks AS dependency ON dependency.id = td.dependency_id
                   WHERE td.task_id = t.id AND dependency.status <> 'completed'
               )
-            ORDER BY t.created_at, t.id
+            ORDER BY t.rowid
             """
         ).fetchall()
         return [self.get_task(row["id"]) for row in rows]
