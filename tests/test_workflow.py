@@ -55,6 +55,16 @@ def security_response() -> dict:
     }
 
 
+
+def documentation_response() -> dict:
+    return {
+        "updates": ["Document the proposed change after implementation is verified."],
+        "examples": ["Show the revised usage only after confirming the source interface."],
+        "limitations": ["The patch is proposed and has not been applied or executed."],
+        "consistency_checks": ["No supplied documentation source was available for comparison."],
+        "required_changes": [],
+    }
+
 def successful_responses(task_type: str = "bug") -> list[dict]:
     responses = [
         {
@@ -98,6 +108,7 @@ def successful_responses(task_type: str = "bug") -> list[dict]:
     if task_type == "bug":
         responses.insert(2, debugger_response())
     responses.insert(5 if task_type == "bug" else 4, security_response())
+    responses.insert(7 if task_type == "bug" else 6, documentation_response())
     return responses
 
 
@@ -144,6 +155,7 @@ def test_workflow_waits_for_architecture_approval_then_completes(tmp_path) -> No
         "developer",
         "security",
         "reviewer",
+        "documentation",
         "qa",
     ]
     assert result.status == "completed"
@@ -153,14 +165,18 @@ def test_workflow_waits_for_architecture_approval_then_completes(tmp_path) -> No
     assert recovered.architecture["approval_request_id"] == paused.approval_request_id
     assert recovered.security_report["verdict"] == "pass"
     assert recovered.reviewer_report["verdict"] == "pass"
+    assert recovered.documentation_report["required_changes"] == []
     assert recovered.qa_report["verdict"] == "pass"
-    assert len(model.calls) == 8
+    assert len(model.calls) == 9
     assert "approved_architecture" in model.calls[4][1]["content"]
     assert "proposed_patch" in model.calls[5][1]["content"]
     assert "Security reviewer" in model.calls[5][0]["content"]
     assert "independent code Reviewer" in model.calls[6][0]["content"]
+    assert "Documentation agent" in model.calls[7][0]["content"]
+    assert "proposed_patch" in model.calls[7][1]["content"]
     assert sum(step.role == "security" for step in result.steps) == 1
-    assert "security_report" in model.calls[7][1]["content"]
+    assert "documentation_report" in model.calls[8][1]["content"]
+    assert "security_report" in model.calls[8][1]["content"]
 
     with TaskStore(database) as tasks:
         assert tasks.get_task(result.task_id).status == "completed"
@@ -326,7 +342,7 @@ def test_malformed_security_report_stops_before_reviewer(tmp_path) -> None:
 
 def test_qa_needs_changes_marks_task_failed(tmp_path) -> None:
     responses = successful_responses()
-    responses[7] = {
+    responses[8] = {
         "verdict": "needs_changes",
         "findings": ["The patch does not demonstrate regression coverage."],
         "criteria_results": ["Criterion 1: unclear.", "Criterion 2: not demonstrated."],
@@ -407,7 +423,7 @@ def test_reviewer_blocking_finding_prevents_overall_pass(tmp_path) -> None:
         "required_changes": ["Add an empty-collection regression case."],
     }
     # QA cannot override an unresolved Reviewer requirement.
-    responses[7] = {
+    responses[8] = {
         "verdict": "pass",
         "findings": ["The acceptance criteria appear satisfied."],
         "criteria_results": ["Criterion 1: satisfied.", "Criterion 2: satisfied."],
@@ -425,8 +441,8 @@ def test_reviewer_blocking_finding_prevents_overall_pass(tmp_path) -> None:
     assert result.status == "needs_changes"
     assert result.reviewer_report["required_changes"]
     assert result.qa_report["verdict"] == "pass"
-    assert len(model.calls) == 8
-    assert "empty-collection regression case" in model.calls[7][1]["content"]
+    assert len(model.calls) == 9
+    assert "empty-collection regression case" in model.calls[8][1]["content"]
     with TaskStore(tmp_path / "agentforge.db") as tasks:
         assert tasks.get_task(result.task_id).status == "failed"
 
