@@ -77,7 +77,6 @@ def test_test_runner_requires_exact_human_approval() -> None:
         assert len(backend.calls) == 1
 
 
-
 class FakePatchAndTestSandbox:
     def __init__(self, result: TestExecutionResult):
         self.result = result
