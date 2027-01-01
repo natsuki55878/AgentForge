@@ -4,7 +4,7 @@
 
 AgentForge is an open-source Python project intended to explore how specialized agents can collaborate on software-engineering tasks. The project is being developed incrementally, with explicit verification and human review.
 
-> **Project status:** early development. Phases 1–8 provide nine declarative role specifications, a validator, a configurable OpenAI-compatible chat model client, SQLite-backed task state, a human approval-request mechanism, and a bounded Orchestrator → Researcher → conditional Debugger → Architect → Developer → Security → Reviewer → Documentation → QA workflow. The workflow pauses for explicit human approval of the architecture before proposing code; it does not apply patches or execute code. Opt-in sandbox policy, exact-patch execution approval, and an optional OpenHands DockerWorkspace adapter are implemented; actual Docker-backed runs remain opt-in and require a prepared sandbox image.
+> **Project status:** early development. Phases 1–9 provide nine declarative role specifications, a validator, a configurable OpenAI-compatible chat model client, SQLite-backed task state, a human approval-request mechanism, and a bounded Orchestrator → Researcher → conditional Debugger → Architect → Developer → Security → Reviewer → Documentation → QA workflow. The workflow pauses for explicit human approval of the architecture before proposing code; it does not apply patches or execute code. Opt-in sandbox policy, exact-patch execution approval, and an optional OpenHands DockerWorkspace adapter are implemented; actual Docker-backed runs remain opt-in and require a prepared sandbox image.
 
 ## Current capabilities
 
@@ -239,6 +239,7 @@ agentforge validate
 6. **First workflow:** human-gated Orchestrator → Researcher → conditional Debugger → Architect → Developer → Security → Reviewer → Documentation → QA workflow. No patch application or code execution.
 7. **Isolation and OpenHands:** opt-in sandbox boundary, exact-patch execution approval, and optional OpenHands DockerWorkspace adapter.
 8. **Evaluation:** reproducible single-agent versus team benchmarks.
+9. **Reliability and observability:** bounded model retries, persisted workflow events, and checkpoint-based recovery after downstream interruptions.
 
 ## Safety and privacy
 
