@@ -4,7 +4,7 @@
 
 AgentForge is an open-source Python project intended to explore how specialized agents can collaborate on software-engineering tasks. The project is being developed incrementally, with explicit verification and human review.
 
-> **Project status:** early development. Phases 1–6 provide nine declarative role specifications, a validator, a configurable OpenAI-compatible chat model client, SQLite-backed task state, a human approval-request mechanism, and a bounded Orchestrator → Researcher → conditional Debugger → Architect → Developer → Security → Reviewer → Documentation → QA workflow. The workflow pauses for explicit human approval of the architecture before proposing code; it does not apply patches or execute code. Sandboxing and OpenHands integration are not implemented.
+> **Project status:** early development. Phases 1–7 provide nine declarative role specifications, a validator, a configurable OpenAI-compatible chat model client, SQLite-backed task state, a human approval-request mechanism, and a bounded Orchestrator → Researcher → conditional Debugger → Architect → Developer → Security → Reviewer → Documentation → QA workflow. The workflow pauses for explicit human approval of the architecture before proposing code; it does not apply patches or execute code. Opt-in sandbox policy, exact-patch execution approval, and an optional OpenHands DockerWorkspace adapter are implemented; actual Docker-backed runs remain opt-in and require a prepared sandbox image.
 
 ## Current capabilities
 
@@ -18,7 +18,7 @@ AgentForge is an open-source Python project intended to explore how specialized 
 - Persistent workflow history, proposed patch, Security report, Reviewer report, Documentation report, and QA report.
 - Automated tests and lint/format checks in GitHub Actions.
 
-The workflow does not edit repository files, apply patches, run tests, or execute generated code. Security performs model-based static analysis only and does not prove the absence of vulnerabilities. The Architect proposal is saved as a pending approval request and Developer cannot run until that request is approved. Reviewer and QA assess the proposal based on supplied context and must not claim runtime verification. A passing QA verdict cannot override unresolved Reviewer-required changes.
+The agent workflow itself does not edit repository files or execute generated code. A separate, opt-in sandbox API can apply an explicitly approved exact patch inside a disposable OpenHands Docker workspace. Security performs model-based static analysis only and does not prove the absence of vulnerabilities. The Architect proposal is saved as a pending approval request and Developer cannot run until that request is approved. Reviewer and QA assess the proposal based on supplied context and must not claim runtime verification. A passing QA verdict cannot override unresolved Reviewer-required changes.
 
 ## Requirements
 
@@ -149,6 +149,22 @@ with WorkflowRunner(model, "agentforge.db") as workflow:
     print(result.qa_report)
 ```
 
+## Isolated execution (opt-in)
+
+Sandbox execution is a separate capability from architecture approval. It is disabled by default and requires a second approval request bound to the exact patch bytes and workflow ID.
+
+The Python API is in `agentforge.isolation`: construct `SandboxConfig` with `enabled=True`, create an execution approval with `create_patch_approval()`, obtain a human decision through `ApprovalStore`, then call `SandboxExecutor.execute_approved_patch()`. The backend receives only the validated workspace path, approved patch, timeout, and network policy. No host repository mount or host credentials are supplied by AgentForge.
+
+The optional OpenHands adapter is in `agentforge.openhands_adapter`. OpenHands currently requires Python 3.12+, so install it separately with:
+
+```bash
+python -m pip install -e ".[openhands]"
+```
+
+AgentForge core continues to support Python 3.11. On Python 3.11 the optional dependency markers skip OpenHands, and adapter use reports a clear compatibility error. The configured Docker image must already contain the target project checkout under the configured container working directory. The adapter mounts no host volumes and forwards no host environment variables. It applies only the approved patch.
+
+**Important isolation limits:** Docker is not a perfect security boundary. The OpenHands adapter requires explicit network opt-in because its agent-server connection uses Docker networking. Restrict container egress at the Docker host/firewall, use disposable images and data, avoid secrets in the image, and do not expose the agent server publicly. Do not treat this adapter as safe for arbitrary hostile workloads without additional hardening. Docker-backed integration tests are not part of ordinary CI.
+
 ## Model client
 
 The underlying client uses an OpenAI-compatible chat-completions endpoint:
@@ -183,7 +199,7 @@ agentforge validate
 4. **Task state:** durable task records and dependencies.
 5. **Human approval:** persistent requests and fail-closed approval check.
 6. **First workflow:** human-gated Orchestrator → Researcher → conditional Debugger → Architect → Developer → Security → Reviewer → Documentation → QA workflow. No patch application or code execution.
-7. **Isolation and OpenHands:** sandboxed execution and a verified OpenHands adapter.
+7. **Isolation and OpenHands:** opt-in sandbox boundary, exact-patch execution approval, and optional OpenHands DockerWorkspace adapter.
 8. **Evaluation:** reproducible single-agent versus team benchmarks.
 
 ## Safety and privacy
