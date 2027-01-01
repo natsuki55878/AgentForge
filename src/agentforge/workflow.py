@@ -586,6 +586,8 @@ class WorkflowRunner:
                 "changed_files": changed_files,
                 "security_report": security,
                 "reviewer_report": reviewer,
+                "researcher_report": run.researcher_report,
+                "debugger_report": run.debugger_report,
                 "supplied_context_boundary": (
                     "Only supplied payload facts are evidence; no repository files or "
                     "external sources were independently inspected."
