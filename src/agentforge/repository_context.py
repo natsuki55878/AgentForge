@@ -30,7 +30,7 @@ class RepositoryContext:
         sections = [f"Repository root: {self.root}"]
         for name, content in self.files:
             sections.append(f"\n--- {name} ---\n{content}")
-        sections.append(f"\nContext limits: {len(self.files)} files, {self.total_chars} characters; {self.skipped} files skipped.")
+        sections.append(\n            f"\\nContext limits: {len(self.files)} files, {self.total_chars} characters; " \n            f"{self.skipped} files skipped."\n        )
         return "\n".join(sections)
 
 
@@ -48,7 +48,7 @@ def _ignored(relative: str, patterns: list[str]) -> bool:
     parts = Path(relative).parts
     if any(part in DEFAULT_EXCLUDES for part in parts):
         return True
-    return any(fnmatch.fnmatch(relative, pattern) or fnmatch.fnmatch(Path(relative).name, pattern) for pattern in patterns)
+    return any(\n        fnmatch.fnmatch(relative, pattern)\n        or fnmatch.fnmatch(Path(relative).name, pattern)\n        for pattern in patterns\n    )
 
 
 def collect_repository_context(
@@ -70,7 +70,7 @@ def collect_repository_context(
     if ignore_file.is_file() and not ignore_file.is_symlink():
         try:
             patterns = [
-                line.strip().lstrip("/") for line in ignore_file.read_text(encoding="utf-8").splitlines()
+                line.strip().lstrip("/")\n                for line in ignore_file.read_text(encoding="utf-8").splitlines()
                 if line.strip() and not line.lstrip().startswith("#")
             ]
         except (OSError, UnicodeError):
