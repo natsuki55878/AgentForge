@@ -78,6 +78,13 @@ class WorkflowRun:
         return str(self.architecture.get("approval_request_id", ""))
 
     @property
+    def security_report(self) -> dict[str, Any]:
+        for step in self.steps:
+            if step.role == "security":
+                return step.output
+        return {}
+
+    @property
     def reviewer_report(self) -> dict[str, Any]:
         for step in self.steps:
             if step.role == "reviewer":
@@ -130,6 +137,16 @@ _ROLE_PROMPTS = {
         "claim to have edited files or run code. Return only a JSON object with string "
         "fields 'summary' and 'patch', and a string-array field 'changed_files'. The patch "
         "must be a unified diff proposal or a clearly labelled illustrative code patch."
+    ),
+    "security": (
+        "You are the Security reviewer. Perform a bounded static review of the supplied "
+        "proposed patch, approved architecture, changed files, and task context. Do not "
+        "execute code, exploit systems, or claim runtime verification. Return only JSON "
+        "with 'verdict' equal to 'pass' or 'needs_changes', 'findings' as an array of "
+        "objects each containing 'severity' (critical, high, medium, low), 'affected_assets', "
+        "'rationale', and 'mitigations' as non-empty strings, 'required_changes' as a string "
+        "array, and 'limitations' as a string array. Empty findings and required_changes are "
+        "allowed. State review limitations and do not declare the whole system secure."
     ),
     "reviewer": (
         "You are the independent code Reviewer. Assess the proposed patch for correctness, "
@@ -374,6 +391,30 @@ class WorkflowRunner:
             raise WorkflowError("debugger output requires an 'uncertainties' string array")
 
     @staticmethod
+    def _validate_security(report: dict[str, Any]) -> None:
+        verdict = report.get("verdict")
+        if verdict not in {"pass", "needs_changes"}:
+            raise WorkflowError("security verdict must be 'pass' or 'needs_changes'")
+        findings = report.get("findings")
+        if not isinstance(findings, list):
+            raise WorkflowError("security output requires a 'findings' array")
+        allowed_severity = {"critical", "high", "medium", "low"}
+        for finding in findings:
+            if not isinstance(finding, dict):
+                raise WorkflowError("security findings must be objects")
+            severity = finding.get("severity")
+            if severity not in allowed_severity:
+                raise WorkflowError("security finding severity must be critical, high, medium, or low")
+            for field in ("affected_assets", "rationale", "mitigations"):
+                _required_string(finding, field, "security")
+        for field in ("required_changes", "limitations"):
+            value = report.get(field)
+            if not isinstance(value, list) or any(
+                not isinstance(item, str) or not item.strip() for item in value
+            ):
+                raise WorkflowError(f"security output requires a '{field}' string array")
+
+    @staticmethod
     def _validate_architecture(architecture: dict[str, Any]) -> None:
         _required_string(architecture, "design_summary", "architect")
         _required_string(architecture, "data_flow", "architect")
@@ -474,6 +515,33 @@ class WorkflowRunner:
                 "changed_files": changed_files,
             }
         )
+        security_context = json.dumps(
+            {
+                "task": run.task,
+                "acceptance_criteria": criteria,
+                "approved_architecture": architecture,
+                "proposed_patch": developer["patch"],
+                "developer_summary": developer["summary"],
+                "changed_files": changed_files,
+                "researcher_report": run.researcher_report,
+                "debugger_report": run.debugger_report,
+            }
+        )
+        security = self._ask("security", security_context)
+        self._validate_security(security)
+        run = self._append(run, "security", security)
+
+        review_context = json.dumps(
+            {
+                "task": run.task,
+                "acceptance_criteria": criteria,
+                "approved_architecture": architecture,
+                "proposed_patch": developer["patch"],
+                "developer_summary": developer["summary"],
+                "changed_files": changed_files,
+                "security_report": security,
+            }
+        )
         reviewer = self._ask("reviewer", review_context)
         reviewer_verdict = reviewer.get("verdict")
         if reviewer_verdict not in {"pass", "needs_changes"}:
@@ -494,6 +562,7 @@ class WorkflowRunner:
                 "proposed_patch": developer["patch"],
                 "developer_summary": developer["summary"],
                 "changed_files": changed_files,
+                "security_report": security,
                 "reviewer_report": reviewer,
             }
         )
@@ -504,7 +573,18 @@ class WorkflowRunner:
         _string_list(qa, "findings", "qa")
         _string_list(qa, "criteria_results", "qa")
         run = self._append(run, "qa", qa)
-        accepted = verdict == "pass" and reviewer_verdict == "pass" and not required_changes
+        blocking_security = any(
+            finding["severity"] in {"critical", "high"}
+            for finding in security["findings"]
+        )
+        accepted = (
+            verdict == "pass"
+            and reviewer_verdict == "pass"
+            and security["verdict"] == "pass"
+            and not required_changes
+            and not security["required_changes"]
+            and not blocking_security
+        )
         completed = WorkflowRun(
             run.id,
             run.task_id,
