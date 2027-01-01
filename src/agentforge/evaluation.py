@@ -187,7 +187,9 @@ def _run_case(case: _Case) -> EvaluationResult:
                     if case.behaviour == "architecture_rejection":
                         approvals.reject(paused.approval_request_id, "Expected rejection fixture")
                     elif case.behaviour != "pending_gate":
-                        approvals.approve(paused.approval_request_id, "Synthetic evaluator approval")
+                        approvals.approve(
+                            paused.approval_request_id, "Synthetic evaluator approval"
+                        )
 
                 if case.behaviour == "pending_gate":
                     try:
@@ -310,8 +312,14 @@ def evaluate_suite(suite: str = "core", output: str | Path | None = None) -> dic
         "limitations": [
             "Uses scripted model responses and does not measure real-model reasoning quality.",
             "Does not apply patches, execute generated code, or run Docker workloads.",
-            "Timing measures local workflow orchestration with a scripted model, not provider latency.",
-            "The exact-approval-binding case mutates a disposable test database to simulate tampering.",
+            (
+                "Timing measures local workflow orchestration with a scripted model, "
+                "not provider latency."
+            ),
+            (
+                "The exact-approval-binding case mutates a disposable test database "
+                "to simulate tampering."
+            ),
         ],
     }
     if output is not None:
