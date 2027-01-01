@@ -98,7 +98,6 @@ class OpenHandsDockerBackend:
             )
 
 
-
     def execute_tests(
         self,
         *,
@@ -148,7 +147,7 @@ class OpenHandsDockerBackend:
         stderr = result.stderr or ""
         truncated = len(stdout) + len(stderr) > max_output_chars
         stdout = stdout[:max_output_chars]
-        stderr = stderr[:max(0, max_output_chars - len(stdout))]
+        stderr = stderr[: max(0, max_output_chars - len(stdout))]
         return TestExecutionResult(
             command=tuple(command),
             exit_code=result.exit_code,
