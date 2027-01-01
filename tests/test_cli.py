@@ -119,3 +119,28 @@ def test_evaluate_cli_runs_offline_and_writes_report(tmp_path, capsys) -> None:
     report = json.loads(destination.read_text(encoding="utf-8"))
     assert report["mode"] == "deterministic_scripted_model"
     assert report["summary"]["failed"] == 0
+
+
+
+def test_workflow_inspection_commands_report_missing_runs(tmp_path, capsys):
+    database = str(tmp_path / "inspection.db")
+    assert main(["workflow", "show", "missing", "--database", database]) == 1
+    assert "Workflow lookup failed" in capsys.readouterr().out
+
+    assert main(["workflow", "events", "missing", "--database", database]) == 1
+    assert "Workflow event lookup failed" in capsys.readouterr().out
+
+
+def test_workflow_recover_requires_model_name(tmp_path, capsys, monkeypatch):
+    monkeypatch.delenv("AGENTFORGE_MODEL", raising=False)
+    result = main(
+        [
+            "workflow",
+            "recover",
+            "run-id",
+            "--database",
+            str(tmp_path / "recover.db"),
+        ]
+    )
+    assert result == 2
+    assert "AGENTFORGE_MODEL" in capsys.readouterr().out
