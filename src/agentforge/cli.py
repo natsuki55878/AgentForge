@@ -142,6 +142,10 @@ def _run_workflow(args: argparse.Namespace) -> int:
     print(f"Workflow {result.id}: {result.status}")
     print(f"Task ID: {result.task_id}")
     print(f"Roles: {' -> '.join(step.role for step in result.steps)}")
+    if result.architecture:
+        print("Architecture proposal:")
+        print(result.architecture["design_summary"])
+        print(f"Human approval request: {result.approval_request_id}")
     print("Proposed patch (not applied):")
     print(result.proposed_patch)
     if result.reviewer_report:
@@ -156,6 +160,38 @@ def _run_workflow(args: argparse.Namespace) -> int:
         print(result.qa_report["verdict"])
         for finding in result.qa_report["findings"]:
             print(f"- {finding}")
+    return 0 if result.status in {"completed", "awaiting_approval"} else 1
+
+
+def _run_workflow_resume(args: argparse.Namespace) -> int:
+    base_url = args.base_url or os.environ.get("AGENTFORGE_BASE_URL", "http://localhost:8080/v1")
+    model_name = args.model or os.environ.get("AGENTFORGE_MODEL", "")
+    if not model_name:
+        print("Set --model or AGENTFORGE_MODEL before resuming a workflow.")
+        return 2
+    config = ModelConfig(
+        base_url=base_url,
+        model=model_name,
+        api_key_env=args.api_key_env,
+        timeout_seconds=args.timeout,
+    )
+    try:
+        with ModelClient(config) as model:
+            with WorkflowRunner(model, args.database) as runner:
+                result = runner.resume(args.run_id)
+    except (ModelClientError, WorkflowError, ValueError, KeyError) as exc:
+        print(f"Workflow resume failed: {exc}")
+        return 1
+
+    print(f"Workflow {result.id}: {result.status}")
+    print(f"Roles: {' -> '.join(step.role for step in result.steps)}")
+    if result.proposed_patch:
+        print("Proposed patch (not applied):")
+        print(result.proposed_patch)
+    if result.reviewer_report:
+        print(f"Reviewer: {result.reviewer_report['verdict']}")
+    if result.qa_report:
+        print(f"QA: {result.qa_report['verdict']}")
     return 0 if result.status == "completed" else 1
 
 
@@ -245,6 +281,17 @@ def build_parser() -> argparse.ArgumentParser:
     workflow_run.add_argument("--api-key-env", default="AGENTFORGE_API_KEY")
     workflow_run.add_argument("--timeout", type=float, default=60.0)
     workflow_run.set_defaults(handler=_run_workflow)
+
+    workflow_resume = workflow_subparsers.add_parser(
+        "resume", help="resume a workflow after architecture approval"
+    )
+    workflow_resume.add_argument("run_id")
+    workflow_resume.add_argument("--database", default="agentforge.db")
+    workflow_resume.add_argument("--base-url", default=None)
+    workflow_resume.add_argument("--model", default=None)
+    workflow_resume.add_argument("--api-key-env", default="AGENTFORGE_API_KEY")
+    workflow_resume.add_argument("--timeout", type=float, default=60.0)
+    workflow_resume.set_defaults(handler=_run_workflow_resume)
 
     return parser
 
