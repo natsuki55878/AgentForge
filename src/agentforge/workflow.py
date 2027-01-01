@@ -229,8 +229,8 @@ class WorkflowRunner:
         if not isinstance(task, str) or not task.strip():
             raise ValueError("Workflow task must be a non-empty string")
 
-        from agentforge.task_store import TaskStore
         from agentforge.repository_context import collect_repository_context
+        from agentforge.task_store import TaskStore
 
         self._repository_context = ""
         if repo is not None:
