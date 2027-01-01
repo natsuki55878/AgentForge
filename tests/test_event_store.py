@@ -19,7 +19,9 @@ def test_events_persist_and_preserve_order(tmp_path):
     assert events[1].metadata == {"step_count": 2}
 
 
-@pytest.mark.parametrize("key", ["api_key", "authorization", "token", "secret", "prompt", "content"])
+@pytest.mark.parametrize(
+    "key", ["api_key", "authorization", "token", "secret", "prompt", "content"]
+)
 def test_event_metadata_rejects_sensitive_fields(tmp_path, key):
     with EventStore(tmp_path / "events.db") as store:
         with pytest.raises(ValueError, match="credentials or prompt"):
