@@ -189,6 +189,7 @@ with ApprovalStore("agentforge.db") as approvals:
         backend=sandbox_backend,
         workspace="/workspace",
         command=command,
+        network_enabled=True,  # Explicit opt-in for OpenHands Docker networking.
     )
 
 with WorkflowRunner(model, "agentforge.db") as workflow:
