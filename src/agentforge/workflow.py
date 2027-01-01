@@ -1,4 +1,4 @@
-"""A bounded Orchestrator -> Developer -> Reviewer -> QA model workflow."""
+"""A human-gated Orchestrator -> Architect -> Developer -> Reviewer -> QA workflow."""
 
 from __future__ import annotations
 
@@ -9,6 +9,8 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
+
+from agentforge.approval_store import ApprovalDecisionError, ApprovalStore
 
 
 class TextModel(Protocol):
@@ -44,6 +46,17 @@ class WorkflowRun:
         return ""
 
     @property
+    def architecture(self) -> dict[str, Any]:
+        for step in self.steps:
+            if step.role == "architect":
+                return step.output
+        return {}
+
+    @property
+    def approval_request_id(self) -> str:
+        return str(self.architecture.get("approval_request_id", ""))
+
+    @property
     def reviewer_report(self) -> dict[str, Any]:
         for step in self.steps:
             if step.role == "reviewer":
@@ -64,6 +77,13 @@ _ROLE_PROMPTS = {
         "into a narrow implementation assignment and measurable acceptance criteria. "
         "Do not write code or claim tests were run. Return only a JSON object with "
         "string field 'assignment' and non-empty string-array field 'acceptance_criteria'."
+    ),
+    "architect": (
+        "You are the Architect. Turn the Orchestrator assignment and acceptance criteria into "
+        "a concrete, maintainable technical design. Do not implement code, invent repository "
+        "facts, or claim tests ran. Return only JSON with non-empty string 'design_summary', "
+        "non-empty string arrays 'components', 'interfaces', 'implementation_steps', 'trade_offs', "
+        "and 'risks', plus a non-empty string 'data_flow'. Be explicit about assumptions."
     ),
     "developer": (
         "You are the Developer. Propose a focused code change for the assignment. Do not "
@@ -131,7 +151,7 @@ def _string_list(data: dict[str, Any], key: str, role: str) -> list[str]:
 
 
 class WorkflowRunner:
-    """Run four model roles and persist history without executing patches."""
+    """Run five model roles with an explicit human architecture-approval gate."""
 
     def __init__(self, model: TextModel, database: str | Path = "agentforge.db") -> None:
         self.model = model
@@ -192,14 +212,14 @@ class WorkflowRunner:
         return _json_object(raw, role)
 
     def run(self, task: str) -> WorkflowRun:
-        """Run four roles; return a proposal and review reports, never apply code."""
+        """Prepare an architecture proposal and pause until a human approves it."""
         if not isinstance(task, str) or not task.strip():
             raise ValueError("Workflow task must be a non-empty string")
 
         from agentforge.task_store import TaskStore
 
         with TaskStore(self.database) as tasks:
-            record = tasks.create_task(task.strip(), "AgentForge three-role workflow")
+            record = tasks.create_task(task.strip(), "AgentForge architecture-gated workflow")
             tasks.update_status(record.id, "in_progress")
 
         run = WorkflowRun(
@@ -217,68 +237,37 @@ class WorkflowRunner:
             criteria = _string_list(orchestrator, "acceptance_criteria", "orchestrator")
             run = self._append(run, "orchestrator", orchestrator)
 
-            developer_context = json.dumps(
-                {"task": run.task, "assignment": assignment, "acceptance_criteria": criteria}
-            )
-            developer = self._ask("developer", developer_context)
-            _required_string(developer, "summary", "developer")
-            _required_string(developer, "patch", "developer")
-            changed_files = developer.get("changed_files")
-            if not isinstance(changed_files, list) or any(
-                not isinstance(item, str) for item in changed_files
-            ):
-                raise WorkflowError("developer output requires a 'changed_files' string array")
-            run = self._append(run, "developer", developer)
-
-            review_context = json.dumps(
+            architect_context = json.dumps(
                 {
                     "task": run.task,
+                    "assignment": assignment,
                     "acceptance_criteria": criteria,
-                    "proposed_patch": developer["patch"],
-                    "developer_summary": developer["summary"],
-                    "changed_files": changed_files,
                 }
             )
-            reviewer = self._ask("reviewer", review_context)
-            reviewer_verdict = reviewer.get("verdict")
-            if reviewer_verdict not in {"pass", "needs_changes"}:
-                raise WorkflowError("reviewer verdict must be 'pass' or 'needs_changes'")
-            _string_list(reviewer, "findings", "reviewer")
-            required_changes = reviewer.get("required_changes")
-            if not isinstance(required_changes, list) or any(
-                not isinstance(item, str) or not item.strip() for item in required_changes
-            ):
-                raise WorkflowError("reviewer output requires a 'required_changes' string array")
-            run = self._append(run, "reviewer", reviewer)
-
-            qa_context = json.dumps(
-                {
-                    "task": run.task,
-                    "acceptance_criteria": criteria,
-                    "proposed_patch": developer["patch"],
-                    "developer_summary": developer["summary"],
-                    "changed_files": changed_files,
-                    "reviewer_report": reviewer,
-                }
-            )
-            qa = self._ask("qa", qa_context)
-            verdict = qa.get("verdict")
-            if verdict not in {"pass", "needs_changes"}:
-                raise WorkflowError("qa verdict must be 'pass' or 'needs_changes'")
-            _string_list(qa, "findings", "qa")
-            _string_list(qa, "criteria_results", "qa")
-            run = self._append(run, "qa", qa)
-            accepted = verdict == "pass" and reviewer_verdict == "pass" and not required_changes
+            architecture = self._ask("architect", architect_context)
+            self._validate_architecture(architecture)
+            with ApprovalStore(self.database) as approvals:
+                request = approvals.create_request(
+                    "approve_architecture",
+                    f"Approve architecture for workflow {run.id}",
+                    {
+                        "workflow_run_id": run.id,
+                        "task_id": run.task_id,
+                        "architecture": architecture,
+                    },
+                )
+            architecture["approval_request_id"] = request.id
+            run = self._append(run, "architect", architecture)
             run = WorkflowRun(
                 run.id,
                 run.task_id,
                 run.task,
-                "completed" if accepted else "needs_changes",
+                "awaiting_approval",
                 run.steps,
                 run.created_at,
             )
             with TaskStore(self.database) as tasks:
-                tasks.update_status(run.task_id, "completed" if accepted else "failed")
+                tasks.update_status(run.task_id, "blocked")
             self._save(run)
             return run
         except Exception:
@@ -287,6 +276,143 @@ class WorkflowRunner:
                 tasks.update_status(run.task_id, "failed")
             self._save(failed)
             raise
+
+    @staticmethod
+    def _validate_architecture(architecture: dict[str, Any]) -> None:
+        _required_string(architecture, "design_summary", "architect")
+        _required_string(architecture, "data_flow", "architect")
+        for field in ("components", "interfaces", "implementation_steps", "trade_offs", "risks"):
+            _string_list(architecture, field, "architect")
+
+    def resume(self, run_id: str) -> WorkflowRun:
+        """Continue a paused run only after its exact architecture request is approved."""
+        from agentforge.task_store import TaskStore
+
+        run = self.get_run(run_id)
+        if run.status != "awaiting_approval":
+            raise WorkflowError(
+                f"Workflow {run_id} cannot be resumed from status {run.status}"
+            )
+        approval_id = run.approval_request_id
+        if not approval_id:
+            raise WorkflowError("Workflow is missing its architecture approval request")
+
+        with ApprovalStore(self.database) as approvals:
+            request = approvals.get_request(approval_id)
+            if request.status == "pending":
+                raise WorkflowError(
+                    f"Architecture approval is still pending: {approval_id}"
+                )
+            if request.status == "rejected":
+                rejected = WorkflowRun(
+                    run.id, run.task_id, run.task, "rejected", run.steps, run.created_at
+                )
+                with TaskStore(self.database) as tasks:
+                    tasks.update_status(run.task_id, "failed")
+                self._save(rejected)
+                return rejected
+            approvals.require_approved(approval_id)
+
+        orchestrator = next(
+            (step.output for step in run.steps if step.role == "orchestrator"), {}
+        )
+        assignment = _required_string(orchestrator, "assignment", "orchestrator")
+        criteria = _string_list(orchestrator, "acceptance_criteria", "orchestrator")
+        with TaskStore(self.database) as tasks:
+            tasks.update_status(run.task_id, "in_progress")
+        running = WorkflowRun(
+            run.id, run.task_id, run.task, "running", run.steps, run.created_at
+        )
+        self._save(running)
+        try:
+            return self._run_downstream(running, assignment, criteria)
+        except Exception:
+            failed = WorkflowRun(
+                running.id, running.task_id, running.task, "failed",
+                self.get_run(running.id).steps, running.created_at
+            )
+            with TaskStore(self.database) as tasks:
+                tasks.update_status(run.task_id, "failed")
+            self._save(failed)
+            raise
+
+    def _run_downstream(
+        self, run: WorkflowRun, assignment: str, criteria: list[str]
+    ) -> WorkflowRun:
+        from agentforge.task_store import TaskStore
+
+        architecture = run.architecture
+        developer_context = json.dumps(
+            {
+                "task": run.task,
+                "assignment": assignment,
+                "acceptance_criteria": criteria,
+                "approved_architecture": architecture,
+            }
+        )
+        developer = self._ask("developer", developer_context)
+        _required_string(developer, "summary", "developer")
+        _required_string(developer, "patch", "developer")
+        changed_files = developer.get("changed_files")
+        if not isinstance(changed_files, list) or any(
+            not isinstance(item, str) for item in changed_files
+        ):
+            raise WorkflowError("developer output requires a 'changed_files' string array")
+        run = self._append(run, "developer", developer)
+
+        review_context = json.dumps(
+            {
+                "task": run.task,
+                "acceptance_criteria": criteria,
+                "approved_architecture": architecture,
+                "proposed_patch": developer["patch"],
+                "developer_summary": developer["summary"],
+                "changed_files": changed_files,
+            }
+        )
+        reviewer = self._ask("reviewer", review_context)
+        reviewer_verdict = reviewer.get("verdict")
+        if reviewer_verdict not in {"pass", "needs_changes"}:
+            raise WorkflowError("reviewer verdict must be 'pass' or 'needs_changes'")
+        _string_list(reviewer, "findings", "reviewer")
+        required_changes = reviewer.get("required_changes")
+        if not isinstance(required_changes, list) or any(
+            not isinstance(item, str) or not item.strip() for item in required_changes
+        ):
+            raise WorkflowError("reviewer output requires a 'required_changes' string array")
+        run = self._append(run, "reviewer", reviewer)
+
+        qa_context = json.dumps(
+            {
+                "task": run.task,
+                "acceptance_criteria": criteria,
+                "approved_architecture": architecture,
+                "proposed_patch": developer["patch"],
+                "developer_summary": developer["summary"],
+                "changed_files": changed_files,
+                "reviewer_report": reviewer,
+            }
+        )
+        qa = self._ask("qa", qa_context)
+        verdict = qa.get("verdict")
+        if verdict not in {"pass", "needs_changes"}:
+            raise WorkflowError("qa verdict must be 'pass' or 'needs_changes'")
+        _string_list(qa, "findings", "qa")
+        _string_list(qa, "criteria_results", "qa")
+        run = self._append(run, "qa", qa)
+        accepted = verdict == "pass" and reviewer_verdict == "pass" and not required_changes
+        completed = WorkflowRun(
+            run.id,
+            run.task_id,
+            run.task,
+            "completed" if accepted else "needs_changes",
+            run.steps,
+            run.created_at,
+        )
+        with TaskStore(self.database) as tasks:
+            tasks.update_status(run.task_id, "completed" if accepted else "failed")
+        self._save(completed)
+        return completed
 
     def _append(self, run: WorkflowRun, role: str, output: dict[str, Any]) -> WorkflowRun:
         updated = WorkflowRun(
