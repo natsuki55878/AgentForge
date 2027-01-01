@@ -68,7 +68,9 @@ def test_three_role_workflow_produces_patch_and_qa_report(tmp_path) -> None:
     assert recovered.qa_report["verdict"] == "pass"
     assert len(model.calls) == 4
     assert "Do not write code or claim tests were run" in model.calls[0][0]["content"]
-    assert "independent code Reviewer" in model.calls[2][0]["content"]\n    assert "cannot execute code" in model.calls[3][0]["content"]\n    assert "reviewer_report" in model.calls[3][1]["content"]
+    assert "independent code Reviewer" in model.calls[2][0]["content"]
+    assert "cannot execute code" in model.calls[3][0]["content"]
+    assert "reviewer_report" in model.calls[3][1]["content"]
 
     with TaskStore(database) as tasks:
         assert tasks.get_task(result.task_id).status == "completed"
