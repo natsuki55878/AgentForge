@@ -303,7 +303,8 @@ class WorkflowRunner:
                 if key != "approval_request_id"
             }
             if (
-                request.payload.get("workflow_run_id") != run.id
+                request.action != "approve_architecture"
+                or request.payload.get("workflow_run_id") != run.id
                 or request.payload.get("task_id") != run.task_id
                 or request.payload.get("architecture") != expected_architecture
             ):
