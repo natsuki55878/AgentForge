@@ -35,9 +35,21 @@ def architecture_response() -> dict:
     }
 
 
-def successful_responses() -> list[dict]:
-    return [
+def debugger_response() -> dict:
+    return {
+        "root_cause_hypotheses": ["The loop stops one item too early."],
+        "evidence": ["The supplied task identifies an off-by-one boundary."],
+        "reproduction_assessment": "Not reproduced; no code execution is available.",
+        "suggested_fix": "Review the loop's inclusive endpoint.",
+        "regression_tests": ["Verify the final valid item is processed."],
+        "uncertainties": ["The implementation has not been inspected."],
+    }
+
+
+def successful_responses(task_type: str = "bug") -> list[dict]:
+    responses = [
         {
+            "task_type": task_type,
             "assignment": "Fix the off-by-one boundary in the loop.",
             "acceptance_criteria": [
                 "The final valid item is processed.",
@@ -74,6 +86,9 @@ def successful_responses() -> list[dict]:
             ],
         },
     ]
+    if task_type == "bug":
+        responses.insert(2, debugger_response())
+    return responses
 
 
 def test_workflow_waits_for_architecture_approval_then_completes(tmp_path) -> None:
@@ -86,13 +101,16 @@ def test_workflow_waits_for_architecture_approval_then_completes(tmp_path) -> No
         assert [step.role for step in paused.steps] == [
             "orchestrator",
             "researcher",
+            "debugger",
             "architect",
         ]
         assert paused.researcher_report["findings"]
+        assert paused.debugger_report["root_cause_hypotheses"]
+        assert paused.task_type == "bug"
         assert paused.architecture["design_summary"]
-        assert "researcher_report" in model.calls[2][1]["content"]
+        assert "debugger_report" in model.calls[3][1]["content"]
         assert paused.approval_request_id
-        assert len(model.calls) == 3
+        assert len(model.calls) == 4
         with TaskStore(database) as tasks:
             assert tasks.get_task(paused.task_id).status == "blocked"
 
@@ -111,6 +129,7 @@ def test_workflow_waits_for_architecture_approval_then_completes(tmp_path) -> No
     assert [step.role for step in result.steps] == [
         "orchestrator",
         "researcher",
+        "debugger",
         "architect",
         "developer",
         "reviewer",
@@ -119,13 +138,14 @@ def test_workflow_waits_for_architecture_approval_then_completes(tmp_path) -> No
     assert result.status == "completed"
     assert "range(len(items))" in result.proposed_patch
     assert recovered.researcher_report["findings"]
+    assert recovered.debugger_report["root_cause_hypotheses"]
     assert recovered.architecture["approval_request_id"] == paused.approval_request_id
     assert recovered.reviewer_report["verdict"] == "pass"
     assert recovered.qa_report["verdict"] == "pass"
-    assert len(model.calls) == 6
-    assert "approved_architecture" in model.calls[3][1]["content"]
-    assert "independent code Reviewer" in model.calls[4][0]["content"]
-    assert "reviewer_report" in model.calls[5][1]["content"]
+    assert len(model.calls) == 7
+    assert "approved_architecture" in model.calls[4][1]["content"]
+    assert "independent code Reviewer" in model.calls[5][0]["content"]
+    assert "reviewer_report" in model.calls[6][1]["content"]
 
     with TaskStore(database) as tasks:
         assert tasks.get_task(result.task_id).status == "completed"
@@ -134,7 +154,11 @@ def test_workflow_waits_for_architecture_approval_then_completes(tmp_path) -> No
 def test_researcher_malformed_output_fails_before_architect(tmp_path) -> None:
     model = FakeModel(
         [
-            {"assignment": "Inspect the boundary", "acceptance_criteria": ["Boundary is safe"]},
+            {
+                "task_type": "bug",
+                "assignment": "Inspect the boundary",
+                "acceptance_criteria": ["Boundary is safe"],
+            },
             {
                 "findings": [],
                 "recommendations": ["Review the loop."],
@@ -154,9 +178,42 @@ def test_researcher_malformed_output_fails_before_architect(tmp_path) -> None:
     assert runs[0].status == "failed"
 
 
+
+def test_feature_task_skips_debugger(tmp_path) -> None:
+    model = FakeModel(successful_responses("feature"))
+    database = tmp_path / "feature.db"
+    with WorkflowRunner(model, database) as runner:
+        result = runner.run("Add a settings export feature.")
+        assert result.status == "awaiting_approval"
+        assert result.task_type == "feature"
+        assert result.debugger_report == {}
+        assert [step.role for step in result.steps] == [
+            "orchestrator",
+            "researcher",
+            "architect",
+        ]
+        assert len(model.calls) == 3
+        assert '"debugger_report": {}' in model.calls[2][1]["content"]
+
+
+def test_debugger_malformed_output_fails_before_architect(tmp_path) -> None:
+    responses = successful_responses()
+    responses[2] = {"root_cause_hypotheses": []}
+    model = FakeModel(responses)
+    database = tmp_path / "debugger-invalid.db"
+    with WorkflowRunner(model, database) as runner:
+        with pytest.raises(WorkflowError, match="root_cause_hypotheses"):
+            runner.run("Fix the off-by-one bug.")
+        run = runner.list_runs()[0]
+
+    assert len(model.calls) == 3
+    assert [step.role for step in run.steps] == ["orchestrator", "researcher"]
+    assert run.status == "failed"
+
+
 def test_qa_needs_changes_marks_task_failed(tmp_path) -> None:
     responses = successful_responses()
-    responses[5] = {
+    responses[6] = {
         "verdict": "needs_changes",
         "findings": ["The patch does not demonstrate regression coverage."],
         "criteria_results": ["Criterion 1: unclear.", "Criterion 2: not demonstrated."],
@@ -177,13 +234,18 @@ def test_qa_needs_changes_marks_task_failed(tmp_path) -> None:
 def test_invalid_agent_output_fails_and_records_partial_history(tmp_path) -> None:
     model = FakeModel(
         [
-            {"assignment": "Do work", "acceptance_criteria": ["Works"]},
+            {
+                "task_type": "bug",
+                "assignment": "Do work",
+                "acceptance_criteria": ["Works"],
+            },
             {
                 "findings": ["A boundary issue needs review."],
                 "recommendations": ["Check the inclusive endpoint."],
                 "source_references": [],
                 "open_questions": [],
             },
+            debugger_response(),
             architecture_response(),
             {"summary": "No patch", "patch": "", "changed_files": []},
         ]
@@ -200,7 +262,12 @@ def test_invalid_agent_output_fails_and_records_partial_history(tmp_path) -> Non
 
     assert len(runs) == 1
     assert runs[0].status == "failed"
-    assert [step.role for step in runs[0].steps] == ["orchestrator", "researcher", "architect"]
+    assert [step.role for step in runs[0].steps] == [
+        "orchestrator",
+        "researcher",
+        "debugger",
+        "architect",
+    ]
 
 
 def test_model_invalid_json_is_reported(tmp_path) -> None:
@@ -221,13 +288,13 @@ def test_empty_task_is_rejected(tmp_path) -> None:
 
 def test_reviewer_blocking_finding_prevents_overall_pass(tmp_path) -> None:
     responses = successful_responses()
-    responses[4] = {
+    responses[5] = {
         "verdict": "needs_changes",
         "findings": ["The patch does not handle an empty collection safely."],
         "required_changes": ["Add an empty-collection regression case."],
     }
     # QA cannot override an unresolved Reviewer requirement.
-    responses[5] = {
+    responses[6] = {
         "verdict": "pass",
         "findings": ["The acceptance criteria appear satisfied."],
         "criteria_results": ["Criterion 1: satisfied.", "Criterion 2: satisfied."],
@@ -245,15 +312,15 @@ def test_reviewer_blocking_finding_prevents_overall_pass(tmp_path) -> None:
     assert result.status == "needs_changes"
     assert result.reviewer_report["required_changes"]
     assert result.qa_report["verdict"] == "pass"
-    assert len(model.calls) == 6
-    assert "empty-collection regression case" in model.calls[5][1]["content"]
+    assert len(model.calls) == 7
+    assert "empty-collection regression case" in model.calls[6][1]["content"]
     with TaskStore(tmp_path / "agentforge.db") as tasks:
         assert tasks.get_task(result.task_id).status == "failed"
 
 
 def test_reviewer_malformed_output_fails_before_qa(tmp_path) -> None:
     responses = successful_responses()
-    responses[4] = {
+    responses[5] = {
         "verdict": "pass",
         "findings": ["Looks okay."],
         # required_changes intentionally missing
@@ -270,10 +337,11 @@ def test_reviewer_malformed_output_fails_before_qa(tmp_path) -> None:
             runner.resume(paused.id)
         runs = runner.list_runs()
 
-    assert len(model.calls) == 5
+    assert len(model.calls) == 6
     assert [step.role for step in runs[0].steps] == [
         "orchestrator",
         "researcher",
+        "debugger",
         "architect",
         "developer",
     ]
@@ -285,7 +353,7 @@ def test_pending_architecture_cannot_resume(tmp_path) -> None:
         paused = runner.run("Fix a bug.")
         with pytest.raises(WorkflowError, match="still pending"):
             runner.resume(paused.id)
-        assert len(runner.get_run(paused.id).steps) == 3
+        assert len(runner.get_run(paused.id).steps) == 4
 
 
 def test_rejected_architecture_cannot_continue(tmp_path) -> None:
@@ -299,14 +367,19 @@ def test_rejected_architecture_cannot_continue(tmp_path) -> None:
         result = runner.resume(paused.id)
 
     assert result.status == "rejected"
-    assert [step.role for step in result.steps] == ["orchestrator", "researcher", "architect"]
+    assert [step.role for step in result.steps] == [
+        "orchestrator",
+        "researcher",
+        "debugger",
+        "architect",
+    ]
     with TaskStore(database) as tasks:
         assert tasks.get_task(result.task_id).status == "failed"
 
 
 def test_invalid_architecture_fails_before_approval_is_created(tmp_path) -> None:
     responses = successful_responses()
-    responses[2] = {"design_summary": "Incomplete design"}
+    responses[3] = {"design_summary": "Incomplete design"}
     model = FakeModel(responses)
     with WorkflowRunner(model, tmp_path / "agentforge.db") as runner:
         with pytest.raises(WorkflowError, match="data_flow"):
