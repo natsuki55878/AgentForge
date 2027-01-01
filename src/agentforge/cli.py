@@ -12,7 +12,7 @@ from agentforge.approval_store import (
     ApprovalNotFoundError,
     ApprovalStore,
 )
-from agentforge.model_client import ModelClient, ModelConfig, ModelClientError
+from agentforge.model_client import ModelClient, ModelClientError, ModelConfig
 from agentforge.task_store import TaskNotFoundError, TaskStore
 from agentforge.validation import REQUIRED_ROLE_IDS, validate_roles
 from agentforge.workflow import WorkflowError, WorkflowRunner
