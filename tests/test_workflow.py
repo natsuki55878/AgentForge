@@ -46,6 +46,15 @@ def debugger_response() -> dict:
     }
 
 
+def security_response() -> dict:
+    return {
+        "verdict": "pass",
+        "findings": [],
+        "required_changes": [],
+        "limitations": ["Static review only; no code execution."],
+    }
+
+
 def successful_responses(task_type: str = "bug") -> list[dict]:
     responses = [
         {
@@ -88,6 +97,7 @@ def successful_responses(task_type: str = "bug") -> list[dict]:
     ]
     if task_type == "bug":
         responses.insert(2, debugger_response())
+    responses.insert(5 if task_type == "bug" else 4, security_response())
     return responses
 
 
@@ -132,6 +142,7 @@ def test_workflow_waits_for_architecture_approval_then_completes(tmp_path) -> No
         "debugger",
         "architect",
         "developer",
+        "security",
         "reviewer",
         "qa",
     ]
@@ -140,12 +151,14 @@ def test_workflow_waits_for_architecture_approval_then_completes(tmp_path) -> No
     assert recovered.researcher_report["findings"]
     assert recovered.debugger_report["root_cause_hypotheses"]
     assert recovered.architecture["approval_request_id"] == paused.approval_request_id
+    assert recovered.security_report["verdict"] == "pass"
     assert recovered.reviewer_report["verdict"] == "pass"
     assert recovered.qa_report["verdict"] == "pass"
-    assert len(model.calls) == 7
+    assert len(model.calls) == 8
     assert "approved_architecture" in model.calls[4][1]["content"]
-    assert "independent code Reviewer" in model.calls[5][0]["content"]
-    assert "reviewer_report" in model.calls[6][1]["content"]
+    assert "proposed_patch" in model.calls[5][1]["content"]
+    assert "independent code Reviewer" in model.calls[6][0]["content"]
+    assert "security_report" in model.calls[7][1]["content"]
 
     with TaskStore(database) as tasks:
         assert tasks.get_task(result.task_id).status == "completed"
@@ -224,9 +237,95 @@ def test_debugger_malformed_output_fails_before_architect(tmp_path) -> None:
     assert run.status == "failed"
 
 
+
+def test_security_high_severity_blocks_passing_reviewer_and_qa(tmp_path) -> None:
+    responses = successful_responses()
+    responses[5] = {
+        "verdict": "pass",
+        "findings": [
+            {
+                "severity": "high",
+                "affected_assets": "Authentication token storage",
+                "rationale": "The proposed change may expose credentials.",
+                "mitigations": "Avoid logging tokens and use a secret-safe storage path.",
+            }
+        ],
+        "required_changes": [],
+        "limitations": ["Static review only."],
+    }
+    model = FakeModel(responses)
+    database = tmp_path / "security-high.db"
+    with WorkflowRunner(model, database) as runner:
+        paused = runner.run("Fix the sample boundary bug.")
+        from agentforge.approval_store import ApprovalStore
+
+        with ApprovalStore(database) as approvals:
+            approvals.approve(paused.approval_request_id)
+        result = runner.resume(paused.id)
+
+    assert result.security_report["findings"][0]["severity"] == "high"
+    assert result.reviewer_report["verdict"] == "pass"
+    assert result.qa_report["verdict"] == "pass"
+    assert result.status == "needs_changes"
+
+
+def test_security_low_severity_does_not_automatically_block(tmp_path) -> None:
+    responses = successful_responses()
+    responses[5] = {
+        "verdict": "pass",
+        "findings": [
+            {
+                "severity": "low",
+                "affected_assets": "Developer documentation",
+                "rationale": "A non-sensitive example could be clearer.",
+                "mitigations": "Clarify the example wording.",
+            }
+        ],
+        "required_changes": [],
+        "limitations": ["Static review only."],
+    }
+    model = FakeModel(responses)
+    database = tmp_path / "security-low.db"
+    with WorkflowRunner(model, database) as runner:
+        paused = runner.run("Fix the sample boundary bug.")
+        from agentforge.approval_store import ApprovalStore
+
+        with ApprovalStore(database) as approvals:
+            approvals.approve(paused.approval_request_id)
+        result = runner.resume(paused.id)
+
+    assert result.security_report["findings"][0]["severity"] == "low"
+    assert result.status == "completed"
+
+
+def test_malformed_security_report_stops_before_reviewer(tmp_path) -> None:
+    responses = successful_responses()
+    responses[5] = {
+        "verdict": "pass",
+        "findings": [{"severity": "urgent"}],
+        "required_changes": [],
+        "limitations": [],
+    }
+    model = FakeModel(responses)
+    database = tmp_path / "security-invalid.db"
+    with WorkflowRunner(model, database) as runner:
+        paused = runner.run("Fix the sample boundary bug.")
+        from agentforge.approval_store import ApprovalStore
+
+        with ApprovalStore(database) as approvals:
+            approvals.approve(paused.approval_request_id)
+        with pytest.raises(WorkflowError, match="severity"):
+            runner.resume(paused.id)
+        result = runner.get_run(paused.id)
+
+    assert len(model.calls) == 6
+    assert [step.role for step in result.steps][-1] == "developer"
+    assert result.status == "failed"
+
+
 def test_qa_needs_changes_marks_task_failed(tmp_path) -> None:
     responses = successful_responses()
-    responses[6] = {
+    responses[7] = {
         "verdict": "needs_changes",
         "findings": ["The patch does not demonstrate regression coverage."],
         "criteria_results": ["Criterion 1: unclear.", "Criterion 2: not demonstrated."],
@@ -301,13 +400,13 @@ def test_empty_task_is_rejected(tmp_path) -> None:
 
 def test_reviewer_blocking_finding_prevents_overall_pass(tmp_path) -> None:
     responses = successful_responses()
-    responses[5] = {
+    responses[6] = {
         "verdict": "needs_changes",
         "findings": ["The patch does not handle an empty collection safely."],
         "required_changes": ["Add an empty-collection regression case."],
     }
     # QA cannot override an unresolved Reviewer requirement.
-    responses[6] = {
+    responses[7] = {
         "verdict": "pass",
         "findings": ["The acceptance criteria appear satisfied."],
         "criteria_results": ["Criterion 1: satisfied.", "Criterion 2: satisfied."],
@@ -325,15 +424,15 @@ def test_reviewer_blocking_finding_prevents_overall_pass(tmp_path) -> None:
     assert result.status == "needs_changes"
     assert result.reviewer_report["required_changes"]
     assert result.qa_report["verdict"] == "pass"
-    assert len(model.calls) == 7
-    assert "empty-collection regression case" in model.calls[6][1]["content"]
+    assert len(model.calls) == 8
+    assert "empty-collection regression case" in model.calls[7][1]["content"]
     with TaskStore(tmp_path / "agentforge.db") as tasks:
         assert tasks.get_task(result.task_id).status == "failed"
 
 
 def test_reviewer_malformed_output_fails_before_qa(tmp_path) -> None:
     responses = successful_responses()
-    responses[5] = {
+    responses[6] = {
         "verdict": "pass",
         "findings": ["Looks okay."],
         # required_changes intentionally missing
@@ -350,13 +449,14 @@ def test_reviewer_malformed_output_fails_before_qa(tmp_path) -> None:
             runner.resume(paused.id)
         runs = runner.list_runs()
 
-    assert len(model.calls) == 6
+    assert len(model.calls) == 7
     assert [step.role for step in runs[0].steps] == [
         "orchestrator",
         "researcher",
         "debugger",
         "architect",
         "developer",
+        "security",
     ]
     assert runs[0].status == "failed"
 
