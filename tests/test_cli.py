@@ -35,3 +35,28 @@ def test_validate_command_passes_for_valid_roles(capsys) -> None:
 def test_validate_command_fails_for_missing_directory(capsys) -> None:
     assert main(["validate", "missing-roles"]) == 1
     assert "Role validation failed" in capsys.readouterr().out
+
+
+
+def test_task_add_and_list_commands_use_persistent_database(tmp_path, capsys) -> None:
+    database = tmp_path / "tasks.db"
+
+    assert main(["task", "--database", str(database), "add", "Ship feature"]) == 0
+    created = capsys.readouterr().out
+    assert "Created task" in created
+    assert "Ship feature" in created
+
+    assert main(["task", "--database", str(database), "list"]) == 0
+    listed = capsys.readouterr().out
+    assert "Ship feature" in listed
+    assert "[pending]" in listed
+
+
+def test_task_ready_command_reports_empty_store(tmp_path, capsys) -> None:
+    assert main(["task", "--database", str(tmp_path / "tasks.db"), "ready"]) == 0
+    assert "No tasks are ready" in capsys.readouterr().out
+
+
+def test_task_show_reports_missing_id(tmp_path, capsys) -> None:
+    assert main(["task", "--database", str(tmp_path / "tasks.db"), "show", "missing"]) == 1
+    assert "Task not found" in capsys.readouterr().out
