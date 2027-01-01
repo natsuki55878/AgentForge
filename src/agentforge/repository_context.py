@@ -8,12 +8,29 @@ import os
 from pathlib import Path
 
 DEFAULT_EXCLUDES = {
-    ".git", ".hg", ".svn", ".venv", "venv", "__pycache__", "node_modules",
-    "dist", "build", ".mypy_cache", ".pytest_cache", ".ruff_cache",
+    ".git",
+    ".hg",
+    ".svn",
+    ".venv",
+    "venv",
+    "__pycache__",
+    "node_modules",
+    "dist",
+    "build",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".ruff_cache",
 }
 SECRET_NAMES = {
-    ".env", ".env.local", ".env.production", ".npmrc", ".pypirc",
-    "id_rsa", "id_ed25519", "credentials", "secrets.json",
+    ".env",
+    ".env.local",
+    ".env.production",
+    ".npmrc",
+    ".pypirc",
+    "id_rsa",
+    "id_ed25519",
+    "credentials",
+    "secrets.json",
 }
 SECRET_SUFFIXES = {".pem", ".key", ".p12", ".pfx", ".keystore"}
 SECRET_FRAGMENTS = ("secret", "credential", "token", "password", "private_key")
@@ -52,8 +69,7 @@ def _ignored(relative: str, patterns: list[str]) -> bool:
     if any(part in DEFAULT_EXCLUDES for part in parts):
         return True
     return any(
-        fnmatch.fnmatch(relative, pattern)
-        or fnmatch.fnmatch(Path(relative).name, pattern)
+        fnmatch.fnmatch(relative, pattern) or fnmatch.fnmatch(Path(relative).name, pattern)
         for pattern in patterns
     )
 
