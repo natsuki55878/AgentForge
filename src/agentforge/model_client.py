@@ -124,9 +124,7 @@ class ModelClient:
                 f"The model provider rejected the API key (HTTP {response.status_code})"
             )
         if not response.is_success:
-            raise ModelProviderError(
-                f"The model provider returned HTTP {response.status_code}"
-            )
+            raise ModelProviderError(f"The model provider returned HTTP {response.status_code}")
 
         try:
             data = response.json()
@@ -137,9 +135,7 @@ class ModelClient:
             ) from exc
 
         if not isinstance(content, str):
-            raise ModelResponseError(
-                "The model provider response did not contain assistant text"
-            )
+            raise ModelResponseError("The model provider response did not contain assistant text")
         return content
 
     @staticmethod
