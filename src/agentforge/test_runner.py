@@ -38,7 +38,11 @@ class TestExecutionBackend(Protocol):
     """A backend that executes commands inside an isolated workspace."""
 
     def execute_tests(
-        self, *, workspace: str, command: Sequence[str], timeout_seconds: float,
+        self,
+        *,
+        workspace: str,
+        command: Sequence[str],
+        timeout_seconds: float,
         max_output_chars: int,
     ) -> TestExecutionResult: ...
 
@@ -66,8 +70,10 @@ def run_approved_tests(
     max_output_chars: int = 20_000,
 ) -> TestExecutionResult:
     """Delegate test execution to a sandbox backend; never execute on the host."""
-    if not workspace or not command or any(
-        not isinstance(part, str) or not part for part in command
+    if (
+        not workspace
+        or not command
+        or any(not isinstance(part, str) or not part for part in command)
     ):
         raise ValueError("workspace and a non-empty test command are required")
     if timeout_seconds <= 0 or max_output_chars <= 0:
