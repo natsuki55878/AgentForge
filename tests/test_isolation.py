@@ -53,12 +53,13 @@ def test_execution_requires_approved_exact_patch(tmp_path):
     config = SandboxConfig(tmp_path, Path("workspace"), enabled=True)
     with ApprovalStore(":memory:") as approvals:
         request = create_patch_approval(approvals, workflow_id="run-1", patch=patch)
-        executor = SandboxExecutor(config, backend, approvals)
+        executor = SandboxExecutor(config, backend, approvals, database=tmp_path / "sandbox.db")
         with pytest.raises(ApprovalDecisionError, match="current status: pending"):
             executor.execute_approved_patch(
                 workflow_id="run-1", approval_request_id=request.id, patch=patch
             )
         assert backend.calls == []
+        executor.close()
 
 
 def test_rejected_patch_never_reaches_backend(tmp_path):
@@ -74,6 +75,7 @@ def test_rejected_patch_never_reaches_backend(tmp_path):
                 workflow_id="run-1", approval_request_id=request.id, patch=patch
             )
         assert backend.calls == []
+        executor.close()
 
 
 def test_approval_is_bound_to_workflow_and_exact_patch(tmp_path):
@@ -93,6 +95,7 @@ def test_approval_is_bound_to_workflow_and_exact_patch(tmp_path):
                 workflow_id="run-1", approval_request_id=request.id, patch=patch + " "
             )
         assert backend.calls == []
+        executor.close()
 
 
 def test_approved_patch_reaches_backend(tmp_path):
@@ -109,3 +112,8 @@ def test_approved_patch_reaches_backend(tmp_path):
         assert result.execution_id != "backend-id"
         assert len(backend.calls) == 1
         assert backend.calls[0]["network_enabled"] is False
+        history = executor.get_execution(result.execution_id)
+        assert history["status"] == "completed"
+        assert history["workflow_id"] == "run-1"
+        assert history["result"] == {"exit_code": 0, "timed_out": False}
+        executor.close()
