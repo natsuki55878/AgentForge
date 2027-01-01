@@ -577,3 +577,77 @@ def test_feature_workflow_runs_documentation_once_after_reviewer(tmp_path) -> No
     assert roles.index("documentation") == roles.index("reviewer") + 1
     assert roles.count("documentation") == 1
     assert result.status == "completed"
+
+
+
+def test_recover_resumes_from_last_persisted_stage_without_repeating_agents(tmp_path):
+    class FailOnceModel(FakeModel):
+        def complete(self, messages: list[dict[str, str]]) -> str:
+            self.calls.append(messages)
+            if len(self.calls) == 8:
+                raise RuntimeError("simulated interruption")
+            return json.dumps(next(self.responses))
+
+    from agentforge.approval_store import ApprovalStore
+
+    database = tmp_path / "recover.db"
+    model = FailOnceModel(successful_responses())
+    with WorkflowRunner(model, database) as runner:
+        paused = runner.run("Fix the off-by-one bug.")
+        with ApprovalStore(database) as approvals:
+            approvals.approve(paused.approval_request_id)
+        with pytest.raises(RuntimeError, match="simulated interruption"):
+            runner.resume(paused.id)
+
+        failed = runner.get_run(paused.id)
+        assert failed.status == "failed"
+        assert [step.role for step in failed.steps][-1] == "reviewer"
+
+        recovered = runner.recover(paused.id)
+        assert recovered.status == "completed"
+        assert [step.role for step in recovered.steps] == [
+            "orchestrator",
+            "researcher",
+            "debugger",
+            "architect",
+            "developer",
+            "security",
+            "reviewer",
+            "documentation",
+            "qa",
+        ]
+        assert len(model.calls) == 10
+        assert [step.role for step in recovered.steps].count("developer") == 1
+        assert [step.role for step in recovered.steps].count("security") == 1
+        assert [step.role for step in recovered.steps].count("reviewer") == 1
+
+        events = runner.list_events(paused.id)
+        assert any(event.event_type == "recovery_started" for event in events)
+        assert any(event.event_type == "stage_failed" for event in events)
+        assert events[-1].event_type == "stage_completed"
+
+
+def test_recovery_does_not_bypass_pending_architecture_approval(tmp_path):
+    database = tmp_path / "pending-recovery.db"
+    model = FakeModel(successful_responses())
+    with WorkflowRunner(model, database) as runner:
+        paused = runner.run("Fix the off-by-one bug.")
+        with pytest.raises(WorkflowError, match="still pending"):
+            runner.recover(paused.id)
+        assert len(model.calls) == 4
+        assert runner.get_run(paused.id).status == "awaiting_approval"
+
+
+def test_workflow_events_are_persisted_for_completed_stages(tmp_path):
+    database = tmp_path / "workflow-events.db"
+    model = FakeModel(successful_responses("feature"))
+    with WorkflowRunner(model, database) as runner:
+        paused = runner.run("Add a settings export feature.")
+        events = runner.list_events(paused.id)
+
+    assert events[0].event_type == "run_started"
+    assert any(
+        event.event_type == "stage_completed" and event.stage == "researcher"
+        for event in events
+    )
+    assert events[-1].event_type == "approval_required"
