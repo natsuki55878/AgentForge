@@ -437,7 +437,8 @@ class WorkflowRunner:
 
     @staticmethod
     def _validate_documentation(report: dict[str, Any]) -> None:
-        for field in ("updates", "examples", "limitations", "consistency_checks", "required_changes"):
+        fields = ("updates", "examples", "limitations", "consistency_checks", "required_changes")
+        for field in fields:
             value = report.get(field)
             if not isinstance(value, list) or any(
                 not isinstance(item, str) or not item.strip() for item in value
@@ -585,7 +586,10 @@ class WorkflowRunner:
                 "changed_files": changed_files,
                 "security_report": security,
                 "reviewer_report": reviewer,
-                "supplied_context_boundary": "Only supplied payload facts are evidence; no repository files or external sources were independently inspected.",
+                "supplied_context_boundary": (
+                    "Only supplied payload facts are evidence; no repository files or "
+                    "external sources were independently inspected."
+                ),
             }
         )
         documentation = self._ask("documentation", documentation_context)
