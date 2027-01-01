@@ -12,6 +12,7 @@ from typing import Any, Protocol
 
 from agentforge.approval_store import ApprovalStore
 from agentforge.event_store import EventStore
+from agentforge.test_runner import TestExecutionResult
 from agentforge.validation import load_role_prompt
 
 
@@ -504,7 +505,6 @@ class WorkflowRunner:
     def reassess_qa_with_test_evidence(self, run_id: str, evidence: dict[str, Any]) -> WorkflowRun:
         """Re-run QA using a structured result returned by the sandbox test runner."""
         from agentforge.task_store import TaskStore
-        from agentforge.test_runner import TestExecutionResult
 
         run = self.get_run(run_id)
         if run.status not in {"completed", "needs_changes"}:
