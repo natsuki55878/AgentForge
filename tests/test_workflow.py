@@ -84,15 +84,17 @@ def test_workflow_waits_for_architecture_approval_then_completes(tmp_path) -> No
         with TaskStore(database) as tasks:
             assert tasks.get_task(paused.task_id).status == "blocked"
 
-        from agentforge.approval_store import ApprovalStore
-        with ApprovalStore(database) as approvals:
-            request = approvals.get_request(paused.approval_request_id)
-            assert request.action == "approve_architecture"
-            assert request.payload["workflow_run_id"] == paused.id
-            approvals.approve(request.id, "Architecture reviewed")
+    from agentforge.approval_store import ApprovalStore
+    with ApprovalStore(database) as approvals:
+        request = approvals.get_request(paused.approval_request_id)
+        assert request.action == "approve_architecture"
+        assert request.payload["workflow_run_id"] == paused.id
+        approvals.approve(request.id, "Architecture reviewed")
 
-        result = runner.resume(paused.id)
-        recovered = runner.get_run(result.id)
+    # Reopen the workflow store to prove the pause and approval survive restart.
+    with WorkflowRunner(model, database) as reopened:
+        result = reopened.resume(paused.id)
+        recovered = reopened.get_run(result.id)
 
     assert [step.role for step in result.steps] == [
         "orchestrator", "architect", "developer", "reviewer", "qa"
