@@ -168,6 +168,16 @@ def _run_workflow(args: argparse.Namespace) -> int:
         print(result.proposed_patch)
     else:
         print("No patch proposed yet; workflow is waiting for architecture approval.")
+    if result.security_report:
+        print("Security report:")
+        print(f"Verdict: {result.security_report['verdict']}")
+        for finding in result.security_report["findings"]:
+            print(f"[{finding['severity']}] {finding['affected_assets']}: {finding['rationale']}")
+            print(f"Mitigation: {finding['mitigations']}")
+        for change in result.security_report["required_changes"]:
+            print(f"Required security change: {change}")
+        for limitation in result.security_report["limitations"]:
+            print(f"Review limitation: {limitation}")
     if result.reviewer_report:
         print("Reviewer report:")
         print(result.reviewer_report["verdict"])
@@ -208,6 +218,10 @@ def _run_workflow_resume(args: argparse.Namespace) -> int:
     if result.proposed_patch:
         print("Proposed patch (not applied):")
         print(result.proposed_patch)
+    if result.security_report:
+        print(f"Security: {result.security_report['verdict']}")
+        for finding in result.security_report["findings"]:
+            print(f"[{finding['severity']}] {finding['affected_assets']}: {finding['rationale']}")
     if result.reviewer_report:
         print(f"Reviewer: {result.reviewer_report['verdict']}")
     if result.qa_report:
