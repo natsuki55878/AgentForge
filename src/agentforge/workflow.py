@@ -108,7 +108,6 @@ class WorkflowRun:
         return {}
 
 
-
 def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
@@ -502,15 +501,16 @@ class WorkflowRunner:
         self.get_run(run_id)
         return self._events.list_events(run_id)
 
-
-    def reassess_qa_with_test_evidence(self, run_id: str, evidence: dict[str, Any]) -> WorkflowRun:
+    def reassess_qa_with_test_evidence(
+        self, run_id: str, evidence: dict[str, Any]
+    ) -> WorkflowRun:
         """Re-run QA using a structured result returned by the sandbox test runner."""
         from agentforge.task_store import TaskStore
 
         run = self.get_run(run_id)
         if run.status not in {"completed", "needs_changes"}:
             raise WorkflowError("QA can only be reassessed after downstream review stages finish")
-        required = {"command", "exit_code", "stdout", "stderr", "timed_out", "truncated", "passed"}
+        required = {\n            "command", "exit_code", "stdout", "stderr", "timed_out", "truncated", "passed"\n        }
         from agentforge.test_runner import TestExecutionResult
 
         if not isinstance(evidence, TestExecutionResult):
@@ -524,7 +524,7 @@ class WorkflowRunner:
             raise WorkflowError("Test evidence has invalid execution status")
         if evidence["passed"] != (evidence["exit_code"] == 0 and not evidence["timed_out"]):
             raise WorkflowError("Test evidence pass status is inconsistent with its exit code")
-        qa_context = json.dumps({
+        qa_context = json.dumps(\n            {
             "task": run.task,
             "acceptance_criteria": next(
                 (
@@ -543,8 +543,7 @@ class WorkflowRunner:
                 "The test output above is execution evidence supplied by the sandbox test runner. "
                 "Do not describe unrun checks as executed."
             ),
-        })
-        qa = self._ask("qa", qa_context)
+            }\n        )\n        qa = self._ask("qa", qa_context)
         if qa.get("verdict") not in {"pass", "needs_changes"}:
             raise WorkflowError("qa verdict must be pass or needs_changes")
         _string_list(qa, "findings", "qa")
@@ -560,17 +559,11 @@ class WorkflowRunner:
             or bool(run.reviewer_report.get("required_changes"))
             or bool(run.documentation_report.get("required_changes"))
         )
-        updated = WorkflowRun(
-            run.id, run.task_id, run.task, "needs_changes" if blocked else "completed",
-            steps, run.created_at
-        )
+        updated = WorkflowRun(\n            run.id,\n            run.task_id,\n            run.task,\n            "needs_changes" if blocked else "completed",\n            steps,\n            run.created_at,\n        )
         self._save(updated)
         with TaskStore(self.database) as tasks:
             tasks.update_status(run.task_id, "failed" if blocked else "completed")
-        self._events.record(
-            run.id, "qa_reassessed", "qa", updated.status,
-            {"test_exit_code": evidence["exit_code"], "test_timed_out": evidence["timed_out"]}
-        )
+        self._events.record(\n            run.id,\n            "qa_reassessed",\n            "qa",\n            updated.status,\n            {"test_exit_code": evidence["exit_code"], "test_timed_out": evidence["timed_out"]},\n        )
         return updated
 
     def _run_downstream(
