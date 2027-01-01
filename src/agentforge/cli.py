@@ -144,6 +144,13 @@ def _run_workflow(args: argparse.Namespace) -> int:
     print(f"Roles: {' -> '.join(step.role for step in result.steps)}")
     print("Proposed patch (not applied):")
     print(result.proposed_patch)
+    if result.reviewer_report:
+        print("Reviewer report:")
+        print(result.reviewer_report["verdict"])
+        for finding in result.reviewer_report["findings"]:
+            print(f"- {finding}")
+        for change in result.reviewer_report["required_changes"]:
+            print(f"Required change: {change}")
     if result.qa_report:
         print("QA report:")
         print(result.qa_report["verdict"])
@@ -227,10 +234,10 @@ def build_parser() -> argparse.ArgumentParser:
         decision_parser.set_defaults(handler=_run_approval_decide, decision=decision)
 
     workflow_parser = subparsers.add_parser(
-        "workflow", help="run the Orchestrator -> Developer -> QA workflow"
+        "workflow", help="run the Orchestrator -> Developer -> Reviewer -> QA workflow"
     )
     workflow_subparsers = workflow_parser.add_subparsers(dest="workflow_command", required=True)
-    workflow_run = workflow_subparsers.add_parser("run", help="run a three-role workflow")
+    workflow_run = workflow_subparsers.add_parser("run", help="run a four-role workflow")
     workflow_run.add_argument("task")
     workflow_run.add_argument("--database", default="agentforge.db")
     workflow_run.add_argument("--base-url", default=None)
