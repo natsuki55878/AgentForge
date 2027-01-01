@@ -152,8 +152,7 @@ class ModelClient:
                 if not response.is_success:
                     error = ModelProviderError(response.status_code)
                     retryable = (
-                        response.status_code in retryable_statuses
-                        or response.status_code >= 500
+                        response.status_code in retryable_statuses or response.status_code >= 500
                     )
                     if not retryable or attempt >= self.config.retry_attempts:
                         raise error
