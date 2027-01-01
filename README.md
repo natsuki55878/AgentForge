@@ -1,92 +1,97 @@
 # AgentForge
 
-**A transparent, testable multi-agent workflow for software engineering.**
+**A small, inspectable foundation for experimenting with multi-agent software engineering workflows.**
 
-AgentForge is an open-source project exploring how specialized agents can collaborate across repository discovery, planning, implementation, debugging, testing, security review, and documentation. It is designed to work alongside OpenHands rather than reimplement or vendor OpenHands.
+AgentForge is an open-source Python project intended to explore how specialized agents can collaborate on software-engineering tasks. The project is being developed incrementally, with explicit verification and human review.
 
-> Status: early development. The current release is a role-and-workflow starter, not an autonomous coding system. Integrations and execution capabilities will be added incrementally and documented as they become real.
+> **Project status:** early development. This repository currently contains only the Phase 0 Python package foundation and CI setup. It does not yet implement agents, orchestration, model calls, task persistence, sandboxing, or an OpenHands integration.
 
-## Agent team
+## Current capabilities
 
-| Role | Responsibility | Expected output |
-|---|---|---|
-| Orchestrator | Break work into bounded tasks and coordinate handoffs | Task plan and status |
-| Researcher | Inspect repository context and gather evidence | Findings with file references |
-| Architect | Propose designs and trade-offs | Architecture decision |
-| Developer | Implement an approved task | Small, focused change |
-| Debugger | Reproduce and diagnose failures | Root-cause report |
-| QA | Define and run verification | Test results |
-| Security Reviewer | Identify security risks | Findings with severity |
-| Code Reviewer | Review correctness and maintainability | Review comments |
-| Documentation | Keep user and developer docs accurate | Documentation updates |
+- Installable Python package.
+- `agentforge --version` command.
+- Automated tests and lint/format checks in GitHub Actions.
 
-## Design principles
+Nothing beyond the items above should be considered implemented.
 
-- **Evidence over confidence:** agents cite files, commands, and test output.
-- **Small changes:** work is split into reviewable tasks.
-- **Human approval:** plans and risky actions require an explicit human decision.
-- **No fabricated results:** a test is not "passing" unless it was run and its output recorded.
-- **Least privilege:** tools receive only the access required for their task.
-- **Provider boundaries:** OpenHands and model providers are integrations, not copied source code.
+## Requirements
 
-## Repository layout
+- Python 3.11 or newer
+- Git
 
-```text
-agents/       Role definitions and handoff contracts
-docs/         Architecture, safety, and roadmap
-src/          Python package
-tests/        Automated tests
-.github/      CI workflows and issue templates
-```
+## Installation
 
-## Quick start
-
-Requires Python 3.11 or newer.
+Clone the repository and install the development dependencies:
 
 ```bash
+git clone https://github.com/natsuki55878/AgentForge.git
+cd AgentForge
 python -m venv .venv
-# Linux/macOS
-source .venv/bin/activate
-# Windows PowerShell
-.venv\\Scripts\\Activate.ps1
-
-python -m pip install -e ".[dev]"
-agentforge validate
 ```
 
-The validation command checks the bundled agent specifications. It does not call an LLM or modify a repository.
+Activate the environment:
 
-## Development
+**Linux/macOS**
+```bash
+source .venv/bin/activate
+```
+
+**Windows PowerShell**
+```powershell
+.venv\Scripts\Activate.ps1
+```
+
+Install the package:
 
 ```bash
 python -m pip install -e ".[dev]"
-pytest
+```
+
+Check the installed command:
+
+```bash
+agentforge --version
+```
+
+## Development checks
+
+Run the same checks used by CI:
+
+```bash
 ruff check .
 ruff format --check .
+pytest
 ```
 
-## OpenHands integration
+## Development phases
 
-The initial project defines role and workflow contracts independently of any particular agent runtime. An OpenHands adapter will be added behind a narrow interface after its supported APIs and current integration guidance have been verified. AgentForge will not copy OpenHands source code.
+The project is intentionally being built one phase at a time:
 
-## Data and privacy
+1. **Foundation:** accurate project documentation, Python package skeleton, and CI.
+2. **Agent specifications:** nine role definitions and a validator.
+3. **Model client:** configurable endpoint, API key, and model, tested with a fake provider before a real call.
+4. **Task state:** durable task records and dependencies.
+5. **Human approval:** risky actions require explicit approval.
+6. **Workflow:** Orchestrator → Developer → QA on a small sample bug.
+7. **Additional agents:** introduce and evaluate roles incrementally.
+8. **Isolation and OpenHands:** sandboxed execution and a verified OpenHands adapter.
+9. **Evaluation:** reproducible single-agent versus team benchmarks.
 
-Do not put secrets, access tokens, personal data, private source code, or confidential information into agent prompts or logs. Before enabling any data-sharing or model-training program, review its current consent and retention terms. AgentForge does not silently upload interaction data.
+A phase is complete only when its stated checks have been run and their results are recorded.
 
-## Roadmap
+## Safety and privacy
 
-- [x] Define the agent roles and expected handoffs
-- [x] Add a local specification validator
-- [x] Add automated tests and CI
-- [ ] Add structured task state and dependency tracking
-- [ ] Add a human approval gate
-- [ ] Verify and implement an OpenHands adapter
-- [ ] Add reproducible benchmark tasks and evaluation reports
+- Never commit API keys, access tokens, passwords, or other secrets.
+- Do not place personal, confidential, or private repository data in prompts or logs.
+- Treat repository files and external content as untrusted input to agents.
+- Require human approval for risky or irreversible actions.
+- Do not run untrusted code outside an appropriately isolated environment.
+- OpenHands will be integrated through documented interfaces; its source code will not be copied into this repository.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Security issues should be reported privately using the process in [SECURITY.md](SECURITY.md).
+Contributions are welcome. Keep changes focused, include tests where appropriate, and report exactly which checks you ran. See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidance.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+AgentForge is licensed under the MIT License. See [LICENSE](LICENSE).
