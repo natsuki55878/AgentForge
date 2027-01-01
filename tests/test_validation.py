@@ -64,6 +64,17 @@ def test_missing_field_is_reported(tmp_path: Path) -> None:
     assert any("missing required field 'mission'" in error for error in errors)
 
 
+def test_duplicate_role_id_is_reported(tmp_path: Path) -> None:
+    roles_dir = tmp_path / "roles"
+    _write_roles(roles_dir)
+    content = _valid_role("developer")
+    (roles_dir / "qa.toml").write_text(content, encoding="utf-8")
+
+    errors = validate_roles(roles_dir)
+
+    assert any("duplicate role id 'developer'" in error for error in errors)
+
+
 def test_invalid_handoff_is_reported(tmp_path: Path) -> None:
     roles_dir = tmp_path / "roles"
     _write_roles(roles_dir)
@@ -78,7 +89,9 @@ def test_invalid_handoff_is_reported(tmp_path: Path) -> None:
 def test_non_boolean_approval_setting_is_reported(tmp_path: Path) -> None:
     roles_dir = tmp_path / "roles"
     _write_roles(roles_dir)
-    content = _valid_role("qa").replace("human_approval_required = false", 'human_approval_required = "no"')
+    content = _valid_role("qa").replace(
+        "human_approval_required = false", 'human_approval_required = "no"'
+    )
     (roles_dir / "qa.toml").write_text(content, encoding="utf-8")
 
     errors = validate_roles(roles_dir)
