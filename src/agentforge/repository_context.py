@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+import dataclasses
 import fnmatch
 import os
-import dataclasses
 from pathlib import Path
 
 
