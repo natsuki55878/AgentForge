@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
 
-from agentforge.approval_store import ApprovalDecisionError, ApprovalStore
+from agentforge.approval_store import ApprovalStore
 
 
 class TextModel(Protocol):
