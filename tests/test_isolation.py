@@ -105,7 +105,10 @@ def test_approved_patch_reaches_backend(tmp_path):
     with ApprovalStore(":memory:") as approvals:
         request = create_patch_approval(approvals, workflow_id="run-1", patch=patch)
         approvals.approve(request.id)
-        result = SandboxExecutor(config, backend, approvals).execute_approved_patch(
+        executor = SandboxExecutor(
+            config, backend, approvals, database=tmp_path / "sandbox.db"
+        )
+        result = executor.execute_approved_patch(
             workflow_id="run-1", approval_request_id=request.id, patch=patch
         )
         assert result.exit_code == 0
