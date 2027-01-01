@@ -158,10 +158,12 @@ _ROLE_PROMPTS = {
     ),
     "qa": (
         "You are QA. Independently assess the proposed patch against every acceptance criterion "
-        "and consider both Security and Reviewer reports. You cannot execute code in this workflow, so do not "
-        "claim tests ran. Return only JSON with 'verdict' equal to 'pass' or 'needs_changes', "
+        "and consider both Security and Reviewer reports. You cannot execute code in this "
+        "workflow, so do not claim tests ran. Return only JSON with 'verdict' equal to "
+        "'pass' or 'needs_changes', "
         "a non-empty string-array 'findings', and a non-empty string-array 'criteria_results'. "
-        "Do not mark the workflow acceptable if Security reports critical/high findings or unresolved required changes, or if the Reviewer reports unresolved required changes. "
+        "Do not mark the workflow acceptable if Security reports critical/high findings or "
+        "unresolved required changes, or if the Reviewer reports unresolved required changes. "
         "Be conservative when evidence is insufficient."
     ),
 }
@@ -505,16 +507,6 @@ class WorkflowRunner:
             raise WorkflowError("developer output requires a 'changed_files' string array")
         run = self._append(run, "developer", developer)
 
-        review_context = json.dumps(
-            {
-                "task": run.task,
-                "acceptance_criteria": criteria,
-                "approved_architecture": architecture,
-                "proposed_patch": developer["patch"],
-                "developer_summary": developer["summary"],
-                "changed_files": changed_files,
-            }
-        )
         security_context = json.dumps(
             {
                 "task": run.task,
