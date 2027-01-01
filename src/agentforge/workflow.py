@@ -179,7 +179,8 @@ _ROLE_PROMPTS = {
         "'pass' or 'needs_changes', "
         "a non-empty string-array 'findings', and a non-empty string-array 'criteria_results'. "
         "Do not mark the workflow acceptable if Security reports critical/high findings or "
-        "unresolved required changes, or if the Reviewer reports unresolved required changes. "
+        "unresolved required changes, if the Reviewer reports unresolved required changes, "
+        "or if Documentation reports unresolved required changes. "
         "Be conservative when evidence is insufficient."
     ),
 }
