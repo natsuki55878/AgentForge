@@ -520,3 +520,60 @@ def test_invalid_architecture_fails_before_approval_is_created(tmp_path) -> None
 
     with ApprovalStore(tmp_path / "agentforge.db") as approvals:
         assert approvals.list_requests() == []
+
+
+def test_documentation_required_changes_block_completion(tmp_path) -> None:
+    responses = successful_responses()
+    responses[7]["required_changes"] = ["Document the new public option before release."]
+    model = FakeModel(responses)
+    database = tmp_path / "documentation-required.db"
+    with WorkflowRunner(model, database) as runner:
+        paused = runner.run("Fix the sample boundary bug.")
+        from agentforge.approval_store import ApprovalStore
+
+        with ApprovalStore(database) as approvals:
+            approvals.approve(paused.approval_request_id)
+        result = runner.resume(paused.id)
+
+    assert result.documentation_report["required_changes"]
+    assert result.qa_report["verdict"] == "pass"
+    assert result.status == "needs_changes"
+    assert "documentation_report" in model.calls[8][1]["content"]
+
+
+def test_malformed_documentation_report_stops_before_qa(tmp_path) -> None:
+    responses = successful_responses()
+    responses[7] = {"updates": ["A proposed update"], "examples": "not-an-array"}
+    model = FakeModel(responses)
+    database = tmp_path / "documentation-invalid.db"
+    with WorkflowRunner(model, database) as runner:
+        paused = runner.run("Fix the sample boundary bug.")
+        from agentforge.approval_store import ApprovalStore
+
+        with ApprovalStore(database) as approvals:
+            approvals.approve(paused.approval_request_id)
+        with pytest.raises(WorkflowError, match="examples"):
+            runner.resume(paused.id)
+        result = runner.get_run(paused.id)
+
+    assert len(model.calls) == 8
+    assert [step.role for step in result.steps][-1] == "reviewer"
+    assert result.status == "failed"
+
+
+def test_feature_workflow_runs_documentation_once_after_reviewer(tmp_path) -> None:
+    responses = successful_responses("feature")
+    model = FakeModel(responses)
+    database = tmp_path / "feature-documentation.db"
+    with WorkflowRunner(model, database) as runner:
+        paused = runner.run("Add a settings export feature.")
+        from agentforge.approval_store import ApprovalStore
+
+        with ApprovalStore(database) as approvals:
+            approvals.approve(paused.approval_request_id)
+        result = runner.resume(paused.id)
+
+    roles = [step.role for step in result.steps]
+    assert roles.index("documentation") == roles.index("reviewer") + 1
+    assert roles.count("documentation") == 1
+    assert result.status == "completed"
