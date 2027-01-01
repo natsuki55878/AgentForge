@@ -6,7 +6,7 @@ import argparse
 from collections.abc import Sequence
 
 from agentforge import __version__
-from agentforge.task_store import TaskStore
+from agentforge.task_store import TaskNotFoundError, TaskStore
 from agentforge.validation import REQUIRED_ROLE_IDS, validate_roles
 
 
@@ -47,13 +47,9 @@ def _run_task_show(args: argparse.Namespace) -> int:
     with TaskStore(args.database) as store:
         try:
             task = store.get_task(args.task_id)
-        except Exception as exc:
-            from agentforge.task_store import TaskNotFoundError
-
-            if isinstance(exc, TaskNotFoundError):
-                print(str(exc))
-                return 1
-            raise
+        except TaskNotFoundError as exc:
+            print(str(exc))
+            return 1
     print(f"ID: {task.id}")
     print(f"Title: {task.title}")
     print(f"Status: {task.status}")
