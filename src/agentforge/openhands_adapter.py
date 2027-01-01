@@ -163,7 +163,6 @@ class OpenHandsDockerBackend:
         )
 
 
-
     def execute_patch_and_tests(
         self,
         *,
@@ -188,8 +187,10 @@ class OpenHandsDockerBackend:
             raise SandboxConfigurationError(
                 "Workspace must exactly match the configured container working directory"
             )
-        if not patch.strip() or not command or any(
-            not isinstance(part, str) or not part for part in command
+        if (
+            not patch.strip()
+            or not command
+            or any(not isinstance(part, str) or not part for part in command)
         ):
             raise ValueError("A non-empty patch and test command are required")
         if timeout_seconds <= 0 or max_output_chars <= 0:
