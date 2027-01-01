@@ -252,10 +252,7 @@ def _run_evaluate(args: argparse.Namespace) -> int:
         print(f"Evaluation failed: {exc}")
         return 1
     summary = report["summary"]
-    print(
-        f"Evaluation suite '{report['suite']}': "
-        f"{summary['passed']}/{summary['total']} passed"
-    )
+    print(f"Evaluation suite '{report['suite']}': {summary['passed']}/{summary['total']} passed")
     for name, value in report["metrics"].items():
         print(f"{name}: {value}")
     if args.output:
