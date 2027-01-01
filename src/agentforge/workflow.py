@@ -554,7 +554,7 @@ class WorkflowRunner:
         blocked = (
             qa["verdict"] != "pass"
             or not evidence["passed"]
-            or bool(run.security_report.get("required_changes"))
+            or run.security_report.get("verdict") != "pass"\n            or run.reviewer_report.get("verdict") != "pass"\n            or bool(run.security_report.get("required_changes"))
             or bool(run.reviewer_report.get("required_changes"))
             or bool(run.documentation_report.get("required_changes"))
         )
