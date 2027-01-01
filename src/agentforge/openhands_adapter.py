@@ -104,11 +104,17 @@ class OpenHandsDockerBackend:
         command,
         timeout_seconds: float,
         max_output_chars: int,
+        network_enabled: bool,
     ):
         """Run an approved argv test command in a prepared disposable Docker image."""
         if sys.version_info < (3, 12):
             raise OpenHandsUnavailableError(
                 "OpenHands SDK integration requires Python 3.12 or newer."
+            )
+        if not network_enabled:
+            raise SandboxConfigurationError(
+                "OpenHands test execution requires explicit network opt-in; enforce egress "
+                "restrictions separately at the Docker host or firewall."
             )
         if not self.working_dir or workspace != self.working_dir:
             raise SandboxConfigurationError(
