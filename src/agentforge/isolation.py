@@ -235,9 +235,12 @@ class SandboxExecutor:
             )
         except TimeoutError as exc:
             self._record(
-                execution_id=execution_id, workflow_id=workflow_id,
-                approval_request_id=approval_request_id, digest=digest,
-                workspace=str(workspace), status="timed_out",
+                execution_id=execution_id,
+                workflow_id=workflow_id,
+                approval_request_id=approval_request_id,
+                digest=digest,
+                workspace=str(workspace),
+                status="timed_out",
             )
             raise SandboxExecutionError("Sandbox execution timed out") from exc
         except Exception as exc:
@@ -252,9 +255,12 @@ class SandboxExecutor:
             raise SandboxExecutionError("Sandbox backend execution failed") from exc
         if not isinstance(result, ExecutionResult):
             self._record(
-                execution_id=execution_id, workflow_id=workflow_id,
-                approval_request_id=approval_request_id, digest=digest,
-                workspace=str(workspace), status="failed",
+                execution_id=execution_id,
+                workflow_id=workflow_id,
+                approval_request_id=approval_request_id,
+                digest=digest,
+                workspace=str(workspace),
+                status="failed",
             )
             raise SandboxExecutionError("Sandbox backend returned an invalid result")
         safe_result = json.dumps(
