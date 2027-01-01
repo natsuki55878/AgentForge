@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from agentforge.approval_store import ApprovalStore
+from agentforge.event_store import EventStore
 
 
 class TextModel(Protocol):
@@ -235,6 +236,7 @@ class WorkflowRunner:
         if self.database != ":memory:":
             Path(self.database).expanduser().parent.mkdir(parents=True, exist_ok=True)
         self._history = sqlite3.connect(self.database)
+        self._events = EventStore(self.database)
         self._history.execute(
             """
             CREATE TABLE IF NOT EXISTS workflow_runs (
@@ -307,6 +309,7 @@ class WorkflowRunner:
             created_at=_now(),
         )
         self._save(run)
+        self._events.record(run.id, "run_started", "workflow", "running")
         try:
             orchestrator = self._ask("orchestrator", run.task)
             assignment = _required_string(orchestrator, "assignment", "orchestrator")
@@ -377,12 +380,17 @@ class WorkflowRunner:
             with TaskStore(self.database) as tasks:
                 tasks.update_status(run.task_id, "blocked")
             self._save(run)
+            self._events.record(run.id, "approval_required", "architect", "awaiting_approval")
             return run
-        except Exception:
+        except Exception as exc:
             failed = WorkflowRun(run.id, run.task_id, run.task, "failed", run.steps, run.created_at)
             with TaskStore(self.database) as tasks:
                 tasks.update_status(run.task_id, "failed")
             self._save(failed)
+            self._events.record(
+                run.id, "stage_failed", "workflow", "failed",
+                {"error_type": type(exc).__name__},
+            )
             raise
 
     @staticmethod
@@ -496,9 +504,10 @@ class WorkflowRunner:
             tasks.update_status(run.task_id, "in_progress")
         running = WorkflowRun(run.id, run.task_id, run.task, "running", run.steps, run.created_at)
         self._save(running)
+        self._events.record(run.id, "workflow_resumed", "workflow", "running")
         try:
             return self._run_downstream(running, assignment, criteria)
-        except Exception:
+        except Exception as exc:
             failed = WorkflowRun(
                 running.id,
                 running.task_id,
@@ -510,7 +519,42 @@ class WorkflowRunner:
             with TaskStore(self.database) as tasks:
                 tasks.update_status(run.task_id, "failed")
             self._save(failed)
+            self._events.record(
+                run.id, "stage_failed", "workflow", "failed",
+                {"error_type": type(exc).__name__},
+            )
             raise
+
+    def recover(self, run_id: str) -> WorkflowRun:
+        """Recover an interrupted downstream run after its architecture was approved.
+
+        Call only after confirming no other process is currently running this workflow.
+        """
+        run = self.get_run(run_id)
+        if run.status not in {"failed", "running"}:
+            raise WorkflowError(
+                f"Workflow {run_id} cannot be recovered from status {run.status}"
+            )
+        if not run.architecture or not run.approval_request_id:
+            raise WorkflowError(
+                "This run has no persisted architecture approval checkpoint; "
+                "restart it with workflow run"
+            )
+        with self._history:
+            cursor = self._history.execute(
+                "UPDATE workflow_runs SET status = 'awaiting_approval' "
+                "WHERE id = ? AND status = ?",
+                (run_id, run.status),
+            )
+        if cursor.rowcount != 1:
+            raise WorkflowError("Workflow recovery was claimed by another process")
+        self._events.record(run.id, "recovery_started", "workflow", "awaiting_approval")
+        return self.resume(run_id)
+
+    def list_events(self, run_id: str):
+        """Return persisted operational events for a workflow run."""
+        self.get_run(run_id)
+        return self._events.list_events(run_id)
 
     def _run_downstream(
         self, run: WorkflowRun, assignment: str, criteria: list[str]
@@ -526,15 +570,18 @@ class WorkflowRunner:
                 "approved_architecture": architecture,
             }
         )
-        developer = self._ask("developer", developer_context)
-        _required_string(developer, "summary", "developer")
-        _required_string(developer, "patch", "developer")
-        changed_files = developer.get("changed_files")
-        if not isinstance(changed_files, list) or any(
-            not isinstance(item, str) for item in changed_files
-        ):
-            raise WorkflowError("developer output requires a 'changed_files' string array")
-        run = self._append(run, "developer", developer)
+        developer = next((step.output for step in run.steps if step.role == "developer"), None)
+        if developer is None:
+            developer = self._ask("developer", developer_context)
+            _required_string(developer, "summary", "developer")
+            _required_string(developer, "patch", "developer")
+            changed_files = developer.get("changed_files")
+            if not isinstance(changed_files, list) or any(
+                not isinstance(item, str) for item in changed_files
+            ):
+                raise WorkflowError("developer output requires a 'changed_files' string array")
+            run = self._append(run, "developer", developer)
+        changed_files = developer["changed_files"]
 
         security_context = json.dumps(
             {
@@ -548,9 +595,11 @@ class WorkflowRunner:
                 "debugger_report": run.debugger_report,
             }
         )
-        security = self._ask("security", security_context)
-        self._validate_security(security)
-        run = self._append(run, "security", security)
+        security = next((step.output for step in run.steps if step.role == "security"), None)
+        if security is None:
+            security = self._ask("security", security_context)
+            self._validate_security(security)
+            run = self._append(run, "security", security)
 
         review_context = json.dumps(
             {
@@ -563,17 +612,21 @@ class WorkflowRunner:
                 "security_report": security,
             }
         )
-        reviewer = self._ask("reviewer", review_context)
-        reviewer_verdict = reviewer.get("verdict")
-        if reviewer_verdict not in {"pass", "needs_changes"}:
-            raise WorkflowError("reviewer verdict must be 'pass' or 'needs_changes'")
-        _string_list(reviewer, "findings", "reviewer")
-        required_changes = reviewer.get("required_changes")
-        if not isinstance(required_changes, list) or any(
-            not isinstance(item, str) or not item.strip() for item in required_changes
-        ):
-            raise WorkflowError("reviewer output requires a 'required_changes' string array")
-        run = self._append(run, "reviewer", reviewer)
+        reviewer = next((step.output for step in run.steps if step.role == "reviewer"), None)
+        if reviewer is None:
+            reviewer = self._ask("reviewer", review_context)
+            reviewer_verdict = reviewer.get("verdict")
+            if reviewer_verdict not in {"pass", "needs_changes"}:
+                raise WorkflowError("reviewer verdict must be 'pass' or 'needs_changes'")
+            _string_list(reviewer, "findings", "reviewer")
+            required_changes = reviewer.get("required_changes")
+            if not isinstance(required_changes, list) or any(
+                not isinstance(item, str) or not item.strip() for item in required_changes
+            ):
+                raise WorkflowError("reviewer output requires a 'required_changes' string array")
+            run = self._append(run, "reviewer", reviewer)
+        reviewer_verdict = reviewer["verdict"]
+        required_changes = reviewer["required_changes"]
 
         documentation_context = json.dumps(
             {
@@ -594,9 +647,13 @@ class WorkflowRunner:
                 ),
             }
         )
-        documentation = self._ask("documentation", documentation_context)
-        self._validate_documentation(documentation)
-        run = self._append(run, "documentation", documentation)
+        documentation = next(
+            (step.output for step in run.steps if step.role == "documentation"), None
+        )
+        if documentation is None:
+            documentation = self._ask("documentation", documentation_context)
+            self._validate_documentation(documentation)
+            run = self._append(run, "documentation", documentation)
 
         qa_context = json.dumps(
             {
@@ -611,13 +668,16 @@ class WorkflowRunner:
                 "documentation_report": documentation,
             }
         )
-        qa = self._ask("qa", qa_context)
-        verdict = qa.get("verdict")
-        if verdict not in {"pass", "needs_changes"}:
-            raise WorkflowError("qa verdict must be 'pass' or 'needs_changes'")
-        _string_list(qa, "findings", "qa")
-        _string_list(qa, "criteria_results", "qa")
-        run = self._append(run, "qa", qa)
+        qa = next((step.output for step in run.steps if step.role == "qa"), None)
+        if qa is None:
+            qa = self._ask("qa", qa_context)
+            verdict = qa.get("verdict")
+            if verdict not in {"pass", "needs_changes"}:
+                raise WorkflowError("qa verdict must be 'pass' or 'needs_changes'")
+            _string_list(qa, "findings", "qa")
+            _string_list(qa, "criteria_results", "qa")
+            run = self._append(run, "qa", qa)
+        verdict = qa["verdict"]
         blocking_security = any(
             finding["severity"] in {"critical", "high"} for finding in security["findings"]
         )
@@ -653,9 +713,14 @@ class WorkflowRunner:
             run.created_at,
         )
         self._save(updated)
+        self._events.record(
+            run.id, "stage_completed", role, "completed",
+            {"step_count": len(updated.steps)},
+        )
         return updated
 
     def close(self) -> None:
+        self._events.close()
         self._history.close()
 
     def __enter__(self) -> WorkflowRunner:
