@@ -55,3 +55,20 @@ def test_context_rejects_non_directory(tmp_path: Path) -> None:
         assert "directory" in str(exc)
     else:
         raise AssertionError("expected non-directory rejection")
+
+
+
+def test_context_prioritizes_files_matching_task_query(tmp_path: Path) -> None:
+    (tmp_path / "payment.py").write_text(
+        "def retry_payment(): return 'payment retry'", encoding="utf-8"
+    )
+    (tmp_path / "profile.py").write_text(
+        "def load_profile(): return 'profile'", encoding="utf-8"
+    )
+
+    context = collect_repository_context(
+        tmp_path, query="payment retry", max_files=1
+    )
+
+    assert len(context.files) == 1
+    assert context.files[0][0] == "payment.py"
