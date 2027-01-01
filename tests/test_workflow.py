@@ -1,4 +1,4 @@
-"""Tests for the Orchestrator -> Developer -> Reviewer -> QA workflow."""
+"""Tests for the Researcher-enabled human-gated workflow."""
 
 from __future__ import annotations
 
@@ -44,6 +44,12 @@ def successful_responses() -> list[dict]:
                 "No out-of-range index is accessed.",
             ],
         },
+        {
+            "findings": ["The task concerns an inclusive loop boundary."],
+            "recommendations": ["Inspect the loop condition and add a boundary regression case."],
+            "source_references": [],
+            "open_questions": ["Are there callers relying on the previous behaviour?"],
+        },
         architecture_response(),
         {
             "summary": "Corrected the loop boundary.",
@@ -77,10 +83,12 @@ def test_workflow_waits_for_architecture_approval_then_completes(tmp_path) -> No
     with WorkflowRunner(model, database) as runner:
         paused = runner.run("Fix the off-by-one bug in example.py.")
         assert paused.status == "awaiting_approval"
-        assert [step.role for step in paused.steps] == ["orchestrator", "architect"]
-        assert paused.architecture["design_summary"]
+        assert [step.role for step in paused.steps] == ["orchestrator", "researcher", "architect"]
+        assert paused.researcher_report["findings"]
+    assert paused.architecture["design_summary"]
+    assert "researcher_report" in model.calls[2][1]["content"]
         assert paused.approval_request_id
-        assert len(model.calls) == 2
+        assert len(model.calls) == 3
         with TaskStore(database) as tasks:
             assert tasks.get_task(paused.task_id).status == "blocked"
 
@@ -99,6 +107,7 @@ def test_workflow_waits_for_architecture_approval_then_completes(tmp_path) -> No
 
     assert [step.role for step in result.steps] == [
         "orchestrator",
+        "researcher",
         "architect",
         "developer",
         "reviewer",
@@ -109,18 +118,41 @@ def test_workflow_waits_for_architecture_approval_then_completes(tmp_path) -> No
     assert recovered.architecture["approval_request_id"] == paused.approval_request_id
     assert recovered.reviewer_report["verdict"] == "pass"
     assert recovered.qa_report["verdict"] == "pass"
-    assert len(model.calls) == 5
-    assert "approved_architecture" in model.calls[2][1]["content"]
-    assert "independent code Reviewer" in model.calls[3][0]["content"]
-    assert "reviewer_report" in model.calls[4][1]["content"]
+    assert len(model.calls) == 6
+    assert "approved_architecture" in model.calls[3][1]["content"]
+    assert "independent code Reviewer" in model.calls[4][0]["content"]
+    assert "reviewer_report" in model.calls[5][1]["content"]
 
     with TaskStore(database) as tasks:
         assert tasks.get_task(result.task_id).status == "completed"
 
 
+
+def test_researcher_malformed_output_fails_before_architect(tmp_path) -> None:
+    model = FakeModel(
+        [
+            {"assignment": "Inspect the boundary", "acceptance_criteria": ["Boundary is safe"]},
+            {
+                "findings": [],
+                "recommendations": ["Review the loop."],
+                "source_references": [],
+                "open_questions": [],
+            },
+        ]
+    )
+    database = tmp_path / "agentforge.db"
+    with WorkflowRunner(model, database) as runner:
+        with pytest.raises(WorkflowError, match="findings"):
+            runner.run("Inspect a boundary bug.")
+        runs = runner.list_runs()
+
+    assert len(model.calls) == 2
+    assert [step.role for step in runs[0].steps] == ["orchestrator"]
+    assert runs[0].status == "failed"
+
 def test_qa_needs_changes_marks_task_failed(tmp_path) -> None:
     responses = successful_responses()
-    responses[4] = {
+    responses[5] = {
         "verdict": "needs_changes",
         "findings": ["The patch does not demonstrate regression coverage."],
         "criteria_results": ["Criterion 1: unclear.", "Criterion 2: not demonstrated."],
@@ -158,7 +190,7 @@ def test_invalid_agent_output_fails_and_records_partial_history(tmp_path) -> Non
 
     assert len(runs) == 1
     assert runs[0].status == "failed"
-    assert [step.role for step in runs[0].steps] == ["orchestrator", "architect"]
+    assert [step.role for step in runs[0].steps] == ["orchestrator", "researcher", "architect"]
 
 
 def test_model_invalid_json_is_reported(tmp_path) -> None:
@@ -179,7 +211,7 @@ def test_empty_task_is_rejected(tmp_path) -> None:
 
 def test_reviewer_blocking_finding_prevents_overall_pass(tmp_path) -> None:
     responses = successful_responses()
-    responses[3] = {
+    responses[4] = {
         "verdict": "needs_changes",
         "findings": ["The patch does not handle an empty collection safely."],
         "required_changes": ["Add an empty-collection regression case."],
@@ -228,8 +260,8 @@ def test_reviewer_malformed_output_fails_before_qa(tmp_path) -> None:
             runner.resume(paused.id)
         runs = runner.list_runs()
 
-    assert len(model.calls) == 4
-    assert [step.role for step in runs[0].steps] == ["orchestrator", "architect", "developer"]
+    assert len(model.calls) == 5
+    assert [step.role for step in runs[0].steps] == ["orchestrator", "researcher", "architect", "developer"]
     assert runs[0].status == "failed"
 
 
@@ -252,14 +284,14 @@ def test_rejected_architecture_cannot_continue(tmp_path) -> None:
         result = runner.resume(paused.id)
 
     assert result.status == "rejected"
-    assert [step.role for step in result.steps] == ["orchestrator", "architect"]
+    assert [step.role for step in result.steps] == ["orchestrator", "researcher", "architect"]
     with TaskStore(database) as tasks:
         assert tasks.get_task(result.task_id).status == "failed"
 
 
 def test_invalid_architecture_fails_before_approval_is_created(tmp_path) -> None:
     responses = successful_responses()
-    responses[1] = {"design_summary": "Incomplete design"}
+    responses[2] = {"design_summary": "Incomplete design"}
     model = FakeModel(responses)
     with WorkflowRunner(model, tmp_path / "agentforge.db") as runner:
         with pytest.raises(WorkflowError, match="data_flow"):
