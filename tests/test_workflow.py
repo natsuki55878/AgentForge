@@ -654,3 +654,79 @@ def test_workflow_events_are_persisted_for_completed_stages(tmp_path):
         event.event_type == "stage_completed" and event.stage == "researcher" for event in events
     )
     assert events[-1].event_type == "approval_required"
+
+
+def test_workflow_includes_repository_context_and_persists_it_for_resume(tmp_path) -> None:
+    repository = tmp_path / "repository"
+    repository.mkdir()
+    (repository / "sample.py").write_text("def answer(): return 42", encoding="utf-8")
+    (repository / ".env").write_text("SECRET_VALUE=never-send", encoding="utf-8")
+    model = FakeModel(successful_responses())
+    database = tmp_path / "repo-context.db"
+
+    with WorkflowRunner(model, database) as runner:
+        result = runner.run("Fix sample.py", repo=repository)
+
+    assert result.status == "awaiting_approval"
+    assert "sample.py" in model.calls[0][1]["content"]
+    assert "def answer" in model.calls[0][1]["content"]
+    assert "never-send" not in model.calls[0][1]["content"]
+    assert "_repository_context" in result.steps[0].output
+
+
+def test_qa_reassessment_receives_actual_test_execution_evidence(tmp_path) -> None:
+    from agentforge.approval_store import ApprovalStore
+    from agentforge.test_runner import TestExecutionResult
+
+    model = FakeModel(
+        successful_responses()
+        + [
+            {
+                "verdict": "pass",
+                "findings": ["Actual sandbox test command passed."],
+                "criteria_results": ["Executed test suite exited with code 0."],
+            }
+        ]
+    )
+    database = tmp_path / "qa-evidence.db"
+    with WorkflowRunner(model, database) as runner:
+        paused = runner.run("Fix the off-by-one bug.")
+        with ApprovalStore(database) as approvals:
+            approvals.approve(paused.approval_request_id)
+        completed = runner.resume(paused.id)
+        evidence = TestExecutionResult(
+            ("python", "-m", "pytest", "-q"), 0, "3 passed", "", False, False
+        )
+        updated = runner.reassess_qa_with_test_evidence(completed.id, evidence)
+
+    assert updated.status == "completed"
+    assert updated.steps[-2].role == "test_execution"
+    assert updated.steps[-2].output["stdout"] == "3 passed"
+    assert "actual_sandbox_test_execution" in model.calls[-1][1]["content"]
+
+
+def test_failed_actual_test_evidence_blocks_qa_completion(tmp_path) -> None:
+    from agentforge.approval_store import ApprovalStore
+    from agentforge.test_runner import TestExecutionResult
+
+    model = FakeModel(
+        successful_responses()
+        + [
+            {
+                "verdict": "pass",
+                "findings": ["The test output was considered."],
+                "criteria_results": ["Review completed."],
+            }
+        ]
+    )
+    database = tmp_path / "qa-failed-evidence.db"
+    with WorkflowRunner(model, database) as runner:
+        paused = runner.run("Fix the off-by-one bug.")
+        with ApprovalStore(database) as approvals:
+            approvals.approve(paused.approval_request_id)
+        completed = runner.resume(paused.id)
+        evidence = TestExecutionResult(("pytest",), 2, "", "2 failed", False, False)
+        updated = runner.reassess_qa_with_test_evidence(completed.id, evidence)
+
+    assert updated.status == "needs_changes"
+    assert updated.steps[-2].output["exit_code"] == 2

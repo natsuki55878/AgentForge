@@ -9,7 +9,7 @@ AgentForge is an open-source Python project intended to explore how specialized 
 ## Current capabilities
 
 - Installable Python package and `agentforge --version`.
-- Nine TOML role specifications in `roles/`, checked by `agentforge validate`.
+- Nine TOML role specifications in `roles/`, including the authoritative system prompts loaded at runtime and checked by `agentforge validate`.
 - Configurable OpenAI-compatible text chat client. A real endpoint call is optional.
 - SQLite task storage with dependency validation and ready-task discovery.
 - Persistent human approval requests with explicit approve/reject decisions and a fail-closed check.
@@ -152,6 +152,62 @@ with WorkflowRunner(model, "agentforge.db") as workflow:
     print(result.qa_report)
 ```
 
+## Repository-aware workflows
+
+Pass a local repository directory to include bounded source context in agent prompts:
+
+```bash
+agentforge workflow run "Fix the parser edge case" --repo ./my-project
+```
+
+The reader skips VCS and generated directories, symlinks, common credential filenames and extensions, and patterns in the repository's root `.gitignore`. It enforces file-count, per-file, and total-character limits. Repository contents are supplied as untrusted data, not instructions. Context is persisted with the workflow's Orchestrator checkpoint so it is available after architecture approval and resume. This is a best-effort secret exclusion filter, not a guarantee that arbitrary secrets embedded in ordinary source files will be detected; review context before sending private repositories to a model provider.
+
+System prompts are loaded from each `roles/<role>.toml` file's `prompt` field. `agentforge validate` checks that every required role has a non-empty prompt.
+
+## Approved sandbox test execution
+
+Test execution has its own exact-command approval in addition to patch approval. The recommended `run_patch_and_tests_with_approval()` helper verifies both approvals, then asks the backend to apply the approved patch and run the approved test command inside the same disposable sandbox workspace. The optional `OpenHandsDockerBackend.execute_patch_and_tests()` provides this combined path. It does not execute commands on the host. Docker networking is an explicit opt-in, and egress should be restricted separately at the Docker host or firewall. `run_tests_with_approval()` remains available when the sandbox image already contains the candidate changes.
+
+The returned `TestExecutionResult` records whether the patch applied, whether tests actually ran, the command, exit code, stdout, stderr, timeout status, and truncation status. Pass that result to `WorkflowRunner.reassess_qa_with_test_evidence()` to rerun QA with actual sandbox output. A patch-application failure, failed test, or timeout blocks completion even if the model returns a passing QA verdict. Only pass results returned by the sandbox backend into QA.
+
+Example:
+
+```python
+from agentforge.approval_store import ApprovalStore
+from agentforge.isolation import create_patch_approval
+from agentforge.test_runner import (
+    create_test_approval,
+    run_patch_and_tests_with_approval,
+)
+from agentforge.workflow import WorkflowRunner
+
+# Create both approval requests, then obtain explicit human approval
+# through the approval CLI before executing anything.
+with ApprovalStore("agentforge.db") as approvals:
+    patch_request = create_patch_approval(approvals, workflow_id=workflow_id, patch=approved_patch)
+    test_request = create_test_approval(
+        approvals, workflow_id=workflow_id, command=["python", "-m", "pytest", "-q"]
+    )
+    print(patch_request.id, test_request.id)
+
+# After both requests are approved:
+with ApprovalStore("agentforge.db") as approvals:
+    result = run_patch_and_tests_with_approval(
+        approvals=approvals,
+        patch_approval_request_id=patch_request_id,
+        test_approval_request_id=test_request_id,
+        workflow_id=workflow_id,
+        patch=approved_patch,
+        backend=openhands_backend,
+        workspace="/workspace",
+        command=["python", "-m", "pytest", "-q"],
+        network_enabled=True,
+    )
+
+with WorkflowRunner(model, "agentforge.db") as workflow:
+    final = workflow.reassess_qa_with_test_evidence(workflow_id, result)
+```
+
 ## Workflow diagnostics and recovery
 
 Inspect a saved workflow and its operational event history:
@@ -240,6 +296,7 @@ agentforge validate
 7. **Isolation and OpenHands:** opt-in sandbox boundary, exact-patch execution approval, and optional OpenHands DockerWorkspace adapter.
 8. **Evaluation:** reproducible single-agent versus team benchmarks.
 9. **Reliability and observability:** bounded model retries, persisted workflow events, and checkpoint-based recovery after downstream interruptions.
+10. **Real engineering loop:** repository-aware prompts, TOML-driven role instructions, approval-bound sandbox test execution, and QA reassessment using actual test output. The real-provider trial requires a configured provider credential and prepared sandbox image; no real-model trial is claimed until one has actually run.
 
 ## Safety and privacy
 
