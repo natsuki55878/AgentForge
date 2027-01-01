@@ -42,9 +42,7 @@ def test_successful_completion_sends_expected_request(monkeypatch, config):
         )
 
     client = make_client(handler, config)
-    assert client.complete([{"role": "user", "content": "Hello"}]) == (
-        "Hello from the fake model"
-    )
+    assert client.complete([{"role": "user", "content": "Hello"}]) == ("Hello from the fake model")
     client.close()
 
 
