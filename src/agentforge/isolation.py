@@ -86,9 +86,7 @@ def patch_digest(patch: str) -> str:
     return hashlib.sha256(patch.encode("utf-8")).hexdigest()
 
 
-def create_patch_approval(
-    approvals: ApprovalStore, *, workflow_id: str, patch: str
-):
+def create_patch_approval(approvals: ApprovalStore, *, workflow_id: str, patch: str):
     """Create a second, execution-specific approval request for one exact patch."""
     if not isinstance(workflow_id, str) or not workflow_id.strip():
         raise ValueError("workflow_id must be a non-empty string")
