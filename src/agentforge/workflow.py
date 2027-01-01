@@ -299,6 +299,17 @@ class WorkflowRunner:
 
         with ApprovalStore(self.database) as approvals:
             request = approvals.get_request(approval_id)
+            expected_architecture = {
+                key: value
+                for key, value in run.architecture.items()
+                if key != "approval_request_id"
+            }
+            if (
+                request.payload.get("workflow_run_id") != run.id
+                or request.payload.get("task_id") != run.task_id
+                or request.payload.get("architecture") != expected_architecture
+            ):
+                raise WorkflowError("Architecture approval does not match this workflow proposal")
             if request.status == "pending":
                 raise WorkflowError(
                     f"Architecture approval is still pending: {approval_id}"
