@@ -4,7 +4,7 @@
 
 AgentForge is an open-source Python project intended to explore how specialized agents can collaborate on software-engineering tasks. The project is being developed incrementally, with explicit verification and human review.
 
-> **Project status:** early development. Phases 1–6 provide nine declarative role specifications, a validator, a configurable OpenAI-compatible chat model client, SQLite-backed task state, a human approval-request mechanism, and a bounded Orchestrator → Researcher → conditional Debugger → Architect → Developer → Security → Reviewer → QA workflow. The workflow pauses for explicit human approval of the architecture before proposing code; it does not apply patches or execute code. Sandboxing and OpenHands integration are not implemented.
+> **Project status:** early development. Phases 1–6 provide nine declarative role specifications, a validator, a configurable OpenAI-compatible chat model client, SQLite-backed task state, a human approval-request mechanism, and a bounded Orchestrator → Researcher → conditional Debugger → Architect → Developer → Security → Reviewer → Documentation → QA workflow. The workflow pauses for explicit human approval of the architecture before proposing code; it does not apply patches or execute code. Sandboxing and OpenHands integration are not implemented.
 
 ## Current capabilities
 
@@ -13,9 +13,9 @@ AgentForge is an open-source Python project intended to explore how specialized 
 - Configurable OpenAI-compatible text chat client. A real endpoint call is optional.
 - SQLite task storage with dependency validation and ready-task discovery.
 - Persistent human approval requests with explicit approve/reject decisions and a fail-closed check.
-- Conditional eight-role workflow: Orchestrator classifies the task, Researcher produces findings from supplied context, Debugger diagnoses bug-classified tasks using supplied evidence, Architect proposes a technical design, Developer proposes a patch using the approved design, Security performs a bounded static security review, Reviewer checks correctness and scope, and QA assesses the patch and both review reports.
+- Conditional nine-role workflow: Orchestrator classifies the task, Researcher produces findings from supplied context, Debugger diagnoses bug-classified tasks using supplied evidence, Architect proposes a technical design, Developer proposes a patch using the approved design, Security performs a bounded static security review, Reviewer checks correctness and scope, Documentation proposes evidence-grounded updates without editing files, and QA assesses the patch and all review reports.
 - Persistent architecture approval gate: the workflow pauses after the Architect stage and resumes only after the exact architecture proposal is explicitly approved.
-- Persistent workflow history, proposed patch, Security report, Reviewer report, and QA report.
+- Persistent workflow history, proposed patch, Security report, Reviewer report, Documentation report, and QA report.
 - Automated tests and lint/format checks in GitHub Actions.
 
 The workflow does not edit repository files, apply patches, run tests, or execute generated code. Security performs model-based static analysis only and does not prove the absence of vulnerabilities. The Architect proposal is saved as a pending approval request and Developer cannot run until that request is approved. Reviewer and QA assess the proposal based on supplied context and must not claim runtime verification. A passing QA verdict cannot override unresolved Reviewer-required changes.
@@ -133,9 +133,9 @@ Only then do the remaining four model calls run:
 5. **Developer:** receives the approved architecture and returns a summary, changed-file list, and proposed unified diff or illustrative patch.
 6. **Security:** reviews the proposed patch, architecture, and supplied context. Each finding includes severity, affected assets, rationale, and mitigation. Critical/high findings prevent workflow completion even if later agents return pass.
 7. **Reviewer:** independently checks correctness, edge cases, maintainability, scope, and evidence, using the Security report. It returns findings, required changes, and a verdict.
-8. **QA:** assesses the patch against the criteria and considers both Security and Reviewer reports.
+8. **Documentation:** proposes evidence-grounded documentation updates, examples, limitations, consistency checks, and required changes. It does not edit files or claim examples were executed.\n9. **QA:** assesses the patch against the criteria and considers Security, Reviewer, and Documentation reports. Unresolved required documentation changes prevent completion.
 
-A pending approval cannot be bypassed by resuming. A rejected proposal marks the workflow rejected and does not invoke Developer. Approval is bound to the workflow ID, task ID, and exact architecture proposal. A completed workflow requires Security, Reviewer, and QA to return `pass`, with no unresolved required changes and no critical/high Security findings. This is model-based design and review, not proof that tests were run or that the patch was applied. Workflow state, approval request, and run history persist in SQLite. The Python API exposes `WorkflowRunner.run()`, `resume()`, `get_run()`, `list_runs()`, `task_type`, `researcher_report`, `debugger_report`, `architecture`, `security_report`, `reviewer_report`, and `qa_report`. The Debugger runs only when the Orchestrator classifies the task as a bug; feature, refactor, and maintenance tasks skip it.
+A pending approval cannot be bypassed by resuming. A rejected proposal marks the workflow rejected and does not invoke Developer. Approval is bound to the workflow ID, task ID, and exact architecture proposal. A completed workflow requires Security, Reviewer, and QA to return `pass`, with no unresolved required changes and no critical/high Security findings. This is model-based design and review, not proof that tests were run or that the patch was applied. Workflow state, approval request, and run history persist in SQLite. The Python API exposes `WorkflowRunner.run()`, `resume()`, `get_run()`, `list_runs()`, `task_type`, `researcher_report`, `debugger_report`, `architecture`, `security_report`, `reviewer_report`, `documentation_report`, and `qa_report`. The Debugger runs only when the Orchestrator classifies the task as a bug; feature, refactor, and maintenance tasks skip it.
 
 Example with a fake model in tests:
 
@@ -182,10 +182,9 @@ agentforge validate
 3. **Model client:** configurable OpenAI-compatible client with fake-provider tests.
 4. **Task state:** durable task records and dependencies.
 5. **Human approval:** persistent requests and fail-closed approval check.
-6. **First workflow:** Orchestrator → Researcher → conditional Debugger → Architect → Developer → Security → Reviewer → QA, with explicit human approval of the architecture before implementation. No patch application or code execution.
-7. **Additional agents:** introduce Security and Documentation incrementally, measuring each contribution.
-8. **Isolation and OpenHands:** sandboxed execution and a verified OpenHands adapter.
-9. **Evaluation:** reproducible single-agent versus team benchmarks.
+6. **First workflow:** human-gated Orchestrator → Researcher → conditional Debugger → Architect → Developer → Security → Reviewer → Documentation → QA workflow. No patch application or code execution.
+7. **Isolation and OpenHands:** sandboxed execution and a verified OpenHands adapter.
+8. **Evaluation:** reproducible single-agent versus team benchmarks.
 
 ## Safety and privacy
 
