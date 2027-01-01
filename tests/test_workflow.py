@@ -66,7 +66,7 @@ def test_three_role_workflow_produces_patch_and_qa_report(tmp_path) -> None:
     assert result.status == "completed"
     assert "range(len(items))" in result.proposed_patch
     assert recovered.qa_report["verdict"] == "pass"
-    assert len(model.calls) == 3
+    assert len(model.calls) == 4
     assert "Do not write code or claim tests were run" in model.calls[0][0]["content"]
     assert "independent code Reviewer" in model.calls[2][0]["content"]\n    assert "cannot execute code" in model.calls[3][0]["content"]\n    assert "reviewer_report" in model.calls[3][1]["content"]
 
@@ -76,7 +76,7 @@ def test_three_role_workflow_produces_patch_and_qa_report(tmp_path) -> None:
 
 def test_qa_needs_changes_marks_task_failed(tmp_path) -> None:
     responses = successful_responses()
-    responses[2] = {
+    responses[3] = {
         "verdict": "needs_changes",
         "findings": ["The patch does not demonstrate regression coverage."],
         "criteria_results": ["Criterion 1: unclear.", "Criterion 2: not demonstrated."],
