@@ -1,4 +1,4 @@
-"""A human-gated Orchestrator -> Architect -> Developer -> Reviewer -> QA workflow."""
+"""A human-gated Orchestrator -> Researcher -> Architect -> Developer -> Reviewer -> QA workflow."""
 
 from __future__ import annotations
 
@@ -46,6 +46,13 @@ class WorkflowRun:
         return ""
 
     @property
+    def researcher_report(self) -> dict[str, Any]:
+        for step in self.steps:
+            if step.role == "researcher":
+                return step.output
+        return {}
+
+    @property
     def architecture(self) -> dict[str, Any]:
         for step in self.steps:
             if step.role == "architect":
@@ -78,10 +85,18 @@ _ROLE_PROMPTS = {
         "Do not write code or claim tests were run. Return only a JSON object with "
         "string field 'assignment' and non-empty string-array field 'acceptance_criteria'."
     ),
+    "researcher": (
+        "You are the Researcher. Gather task-relevant technical information from supplied "
+        "project context only. Do not claim to browse or verify external sources unless they "
+        "are supplied. Separate evidence from assumptions and never invent citations. Return "
+        "only JSON with non-empty string-array 'findings' and 'recommendations', plus string "
+        "arrays 'source_references' and 'open_questions' (these may be empty)."
+    ),
     "architect": (
-        "You are the Architect. Turn the Orchestrator assignment and acceptance criteria into "
-        "a concrete, maintainable technical design. Do not implement code, invent repository "
-        "facts, or claim tests ran. Return only JSON with non-empty string 'design_summary', "
+        "You are the Architect. Use the Orchestrator assignment, acceptance criteria, and "
+        "Researcher report to create a concrete, maintainable technical design. Address relevant "
+        "findings and uncertainties. Do not implement code, invent repository facts, or claim "
+        "tests ran. Return only JSON with non-empty string 'design_summary', "
         "non-empty string arrays 'components', 'interfaces', 'implementation_steps', 'trade_offs', "
         "and 'risks', plus a non-empty string 'data_flow'. Be explicit about assumptions."
     ),
@@ -151,7 +166,7 @@ def _string_list(data: dict[str, Any], key: str, role: str) -> list[str]:
 
 
 class WorkflowRunner:
-    """Run five model roles with an explicit human architecture-approval gate."""
+    """Run six model roles with an explicit human architecture-approval gate."""
 
     def __init__(self, model: TextModel, database: str | Path = "agentforge.db") -> None:
         self.model = model
@@ -212,7 +227,7 @@ class WorkflowRunner:
         return _json_object(raw, role)
 
     def run(self, task: str) -> WorkflowRun:
-        """Prepare an architecture proposal and pause until a human approves it."""
+        """Research and prepare an architecture proposal, then pause for human approval."""
         if not isinstance(task, str) or not task.strip():
             raise ValueError("Workflow task must be a non-empty string")
 
@@ -237,11 +252,23 @@ class WorkflowRunner:
             criteria = _string_list(orchestrator, "acceptance_criteria", "orchestrator")
             run = self._append(run, "orchestrator", orchestrator)
 
+            researcher_context = json.dumps(
+                {
+                    "task": run.task,
+                    "assignment": assignment,
+                    "acceptance_criteria": criteria,
+                }
+            )
+            research = self._ask("researcher", researcher_context)
+            self._validate_research(research)
+            run = self._append(run, "researcher", research)
+
             architect_context = json.dumps(
                 {
                     "task": run.task,
                     "assignment": assignment,
                     "acceptance_criteria": criteria,
+                    "researcher_report": research,
                 }
             )
             architecture = self._ask("architect", architect_context)
@@ -276,6 +303,17 @@ class WorkflowRunner:
                 tasks.update_status(run.task_id, "failed")
             self._save(failed)
             raise
+
+    @staticmethod
+    def _validate_research(research: dict[str, Any]) -> None:
+        _string_list(research, "findings", "researcher")
+        _string_list(research, "recommendations", "researcher")
+        for field in ("source_references", "open_questions"):
+            value = research.get(field)
+            if not isinstance(value, list) or any(
+                not isinstance(item, str) or not item.strip() for item in value
+            ):
+                raise WorkflowError(f"researcher output requires a '{field}' string array")
 
     @staticmethod
     def _validate_architecture(architecture: dict[str, Any]) -> None:
