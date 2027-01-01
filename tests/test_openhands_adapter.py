@@ -15,9 +15,7 @@ def test_adapter_requires_server_image():
 
 def test_adapter_requires_absolute_non_root_working_directory():
     with pytest.raises(ValueError, match="working_dir"):
-        OpenHandsDockerBackend(
-            server_image="example/project:latest", working_dir="workspace"
-        )
+        OpenHandsDockerBackend(server_image="example/project:latest", working_dir="workspace")
 
 
 def test_python_311_reports_optional_sdk_incompatibility(monkeypatch):
