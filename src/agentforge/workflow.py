@@ -1,4 +1,4 @@
-"""A bounded Orchestrator -> Developer -> QA model workflow."""
+"""A bounded Orchestrator -> Developer -> Reviewer -> QA model workflow."""
 
 from __future__ import annotations
 
@@ -44,6 +44,13 @@ class WorkflowRun:
         return ""
 
     @property
+    def reviewer_report(self) -> dict[str, Any]:
+        for step in self.steps:
+            if step.role == "reviewer":
+                return step.output
+        return {}
+
+    @property
     def qa_report(self) -> dict[str, Any]:
         for step in self.steps:
             if step.role == "qa":
@@ -64,12 +71,21 @@ _ROLE_PROMPTS = {
         "fields 'summary' and 'patch', and a string-array field 'changed_files'. The patch "
         "must be a unified diff proposal or a clearly labelled illustrative code patch."
     ),
+    "reviewer": (
+        "You are the independent code Reviewer. Assess the proposed patch for correctness, "
+        "edge cases, maintainability, scope, and evidence against every acceptance criterion. "
+        "You cannot execute code or inspect files beyond the supplied context. Do not claim "
+        "tests ran. Return only JSON with 'verdict' equal to 'pass' or 'needs_changes', "
+        "non-empty string-array 'findings', and string-array 'required_changes' (empty if none). "
+        "Use 'needs_changes' for any unresolved blocking issue or insufficient evidence."
+    ),
     "qa": (
-        "You are QA. Independently review the proposed patch against every acceptance "
-        "criterion. You cannot execute code in this workflow, so do not claim tests ran. "
-        "Return only a JSON object with 'verdict' equal to 'pass' or 'needs_changes', "
-        "a string-array 'findings', and a string-array 'criteria_results'. Be conservative: "
-        "use 'needs_changes' if the proposal is incomplete or cannot be assessed."
+        "You are QA. Independently assess the proposed patch against every acceptance criterion "
+        "and consider the Reviewer report. You cannot execute code in this workflow, so do not "
+        "claim tests ran. Return only JSON with 'verdict' equal to 'pass' or 'needs_changes', "
+        "a non-empty string-array 'findings', and a non-empty string-array 'criteria_results'. "
+        "Do not mark the workflow acceptable if the Reviewer reports unresolved required changes. "
+        "Be conservative when evidence is insufficient."
     ),
 }
 
@@ -115,7 +131,7 @@ def _string_list(data: dict[str, Any], key: str, role: str) -> list[str]:
 
 
 class WorkflowRunner:
-    """Run three model roles and persist the run history without executing patches."""
+    """Run four model roles and persist history without executing patches."""
 
     def __init__(self, model: TextModel, database: str | Path = "agentforge.db") -> None:
         self.model = model
@@ -176,7 +192,7 @@ class WorkflowRunner:
         return _json_object(raw, role)
 
     def run(self, task: str) -> WorkflowRun:
-        """Run the three roles; return a proposal and QA report, never apply code."""
+        """Run four roles; return a proposal and review reports, never apply code."""
         if not isinstance(task, str) or not task.strip():
             raise ValueError("Workflow task must be a non-empty string")
 
@@ -214,6 +230,27 @@ class WorkflowRunner:
                 raise WorkflowError("developer output requires a 'changed_files' string array")
             run = self._append(run, "developer", developer)
 
+            review_context = json.dumps(
+                {
+                    "task": run.task,
+                    "acceptance_criteria": criteria,
+                    "proposed_patch": developer["patch"],
+                    "developer_summary": developer["summary"],
+                    "changed_files": changed_files,
+                }
+            )
+            reviewer = self._ask("reviewer", review_context)
+            reviewer_verdict = reviewer.get("verdict")
+            if reviewer_verdict not in {"pass", "needs_changes"}:
+                raise WorkflowError("reviewer verdict must be 'pass' or 'needs_changes'")
+            _string_list(reviewer, "findings", "reviewer")
+            required_changes = reviewer.get("required_changes")
+            if not isinstance(required_changes, list) or any(
+                not isinstance(item, str) or not item.strip() for item in required_changes
+            ):
+                raise WorkflowError("reviewer output requires a 'required_changes' string array")
+            run = self._append(run, "reviewer", reviewer)
+
             qa_context = json.dumps(
                 {
                     "task": run.task,
@@ -221,6 +258,7 @@ class WorkflowRunner:
                     "proposed_patch": developer["patch"],
                     "developer_summary": developer["summary"],
                     "changed_files": changed_files,
+                    "reviewer_report": reviewer,
                 }
             )
             qa = self._ask("qa", qa_context)
@@ -230,16 +268,17 @@ class WorkflowRunner:
             _string_list(qa, "findings", "qa")
             _string_list(qa, "criteria_results", "qa")
             run = self._append(run, "qa", qa)
+            accepted = verdict == "pass" and reviewer_verdict == "pass" and not required_changes
             run = WorkflowRun(
                 run.id,
                 run.task_id,
                 run.task,
-                "completed" if verdict == "pass" else "needs_changes",
+                "completed" if accepted else "needs_changes",
                 run.steps,
                 run.created_at,
             )
             with TaskStore(self.database) as tasks:
-                tasks.update_status(run.task_id, "completed" if verdict == "pass" else "failed")
+                tasks.update_status(run.task_id, "completed" if accepted else "failed")
             self._save(run)
             return run
         except Exception:
