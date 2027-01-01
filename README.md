@@ -4,7 +4,7 @@
 
 AgentForge is an open-source Python project intended to explore how specialized agents can collaborate on software-engineering tasks. The project is being developed incrementally, with explicit verification and human review.
 
-> **Project status:** early development. Phases 1–7 provide nine declarative role specifications, a validator, a configurable OpenAI-compatible chat model client, SQLite-backed task state, a human approval-request mechanism, and a bounded Orchestrator → Researcher → conditional Debugger → Architect → Developer → Security → Reviewer → Documentation → QA workflow. The workflow pauses for explicit human approval of the architecture before proposing code; it does not apply patches or execute code. Opt-in sandbox policy, exact-patch execution approval, and an optional OpenHands DockerWorkspace adapter are implemented; actual Docker-backed runs remain opt-in and require a prepared sandbox image.
+> **Project status:** early development. Phases 1–8 provide nine declarative role specifications, a validator, a configurable OpenAI-compatible chat model client, SQLite-backed task state, a human approval-request mechanism, and a bounded Orchestrator → Researcher → conditional Debugger → Architect → Developer → Security → Reviewer → Documentation → QA workflow. The workflow pauses for explicit human approval of the architecture before proposing code; it does not apply patches or execute code. Opt-in sandbox policy, exact-patch execution approval, and an optional OpenHands DockerWorkspace adapter are implemented; actual Docker-backed runs remain opt-in and require a prepared sandbox image.
 
 ## Current capabilities
 
@@ -16,6 +16,8 @@ AgentForge is an open-source Python project intended to explore how specialized 
 - Conditional nine-role workflow: Orchestrator classifies the task, Researcher produces findings from supplied context, Debugger diagnoses bug-classified tasks using supplied evidence, Architect proposes a technical design, Developer proposes a patch using the approved design, Security performs a bounded static security review, Reviewer checks correctness and scope, Documentation proposes evidence-grounded updates without editing files, and QA assesses the patch and all review reports.
 - Persistent architecture approval gate: the workflow pauses after the Architect stage and resumes only after the exact architecture proposal is explicitly approved.
 - Persistent workflow history, proposed patch, Security report, Reviewer report, Documentation report, and QA report.
+- Bounded model-request retries for transient provider failures, with authentication and configuration failures never retried.
+- Append-only workflow event history and recovery from persisted downstream checkpoints after an interruption.
 - Automated tests and lint/format checks in GitHub Actions.
 
 The agent workflow itself does not edit repository files or execute generated code. A separate, opt-in sandbox API can apply an explicitly approved exact patch inside a disposable OpenHands Docker workspace. Security performs model-based static analysis only and does not prove the absence of vulnerabilities. The Architect proposal is saved as a pending approval request and Developer cannot run until that request is approved. Reviewer and QA assess the proposal based on supplied context and must not claim runtime verification. A passing QA verdict cannot override unresolved Reviewer-required changes.
@@ -149,6 +151,27 @@ with WorkflowRunner(model, "agentforge.db") as workflow:
     print(result.proposed_patch)
     print(result.qa_report)
 ```
+
+## Workflow diagnostics and recovery
+
+Inspect a saved workflow and its operational event history:
+
+```bash
+agentforge workflow show WORKFLOW_RUN_ID
+agentforge workflow events WORKFLOW_RUN_ID
+```
+
+Recover a failed or interrupted workflow after confirming that no other process is currently running it:
+
+```bash
+agentforge workflow recover WORKFLOW_RUN_ID
+```
+
+Recovery requires an existing architecture checkpoint and verifies the original exact-payload approval again. Persisted, validated agent stages are reused rather than repeated. A provider request interrupted before its validated response was saved may be sent again. Runs interrupted before the architecture checkpoint cannot yet be recovered and must be restarted with `workflow run`.
+
+The model client retries connection failures, timeouts, HTTP 408/409/425/429, and server errors using bounded exponential backoff. The default is two retries after the initial request. Configure `ModelConfig.retry_attempts` from 0 to 5 and `retry_backoff_seconds` from 0 to 10 seconds. Authentication, invalid configuration, malformed successful responses, and non-transient provider errors are not retried.
+
+Workflow events store operational metadata only: stage names, event types, statuses, timestamps, and safe counters/error categories. Prompt text, model responses, API keys, and authorization headers are not written to the event log.
 
 ## Isolated execution (opt-in)
 
