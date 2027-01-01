@@ -135,7 +135,7 @@ def _run_workflow(args: argparse.Namespace) -> int:
     try:
         with ModelClient(config) as model:
             with WorkflowRunner(model, args.database) as runner:
-                result = runner.run(args.task)
+                result = runner.run(args.task, repo=args.repo)
     except (ModelClientError, WorkflowError, ValueError) as exc:
         print(f"Workflow failed: {exc}")
         return 1
@@ -436,6 +436,7 @@ def build_parser() -> argparse.ArgumentParser:
     workflow_run.add_argument("--model", default=None)
     workflow_run.add_argument("--api-key-env", default="AGENTFORGE_API_KEY")
     workflow_run.add_argument("--timeout", type=float, default=60.0)
+    workflow_run.add_argument("--repo", default=None, help="repository directory to inspect for bounded source context")
     workflow_run.set_defaults(handler=_run_workflow)
 
     workflow_resume = workflow_subparsers.add_parser(
