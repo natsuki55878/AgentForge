@@ -3,8 +3,8 @@ from pathlib import Path
 import pytest
 
 from agentforge.task_store import (
-    DependencyError,
     TASK_STATUSES,
+    DependencyError,
     TaskNotFoundError,
     TaskStore,
 )
