@@ -153,6 +153,7 @@ def test_researcher_malformed_output_fails_before_architect(tmp_path) -> None:
     assert [step.role for step in runs[0].steps] == ["orchestrator"]
     assert runs[0].status == "failed"
 
+
 def test_qa_needs_changes_marks_task_failed(tmp_path) -> None:
     responses = successful_responses()
     responses[5] = {
