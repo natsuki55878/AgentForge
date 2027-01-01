@@ -107,3 +107,15 @@ def test_workflow_resume_requires_model_name(tmp_path, capsys, monkeypatch) -> N
     )
     assert result == 2
     assert "AGENTFORGE_MODEL" in capsys.readouterr().out
+
+
+def test_evaluate_cli_runs_offline_and_writes_report(tmp_path, capsys) -> None:
+    import json
+
+    destination = tmp_path / "benchmark-results.json"
+    assert main(["evaluate", "--suite", "core", "--output", str(destination)]) == 0
+    output = capsys.readouterr().out
+    assert "12/12 passed" in output
+    report = json.loads(destination.read_text(encoding="utf-8"))
+    assert report["mode"] == "deterministic_scripted_model"
+    assert report["summary"]["failed"] == 0
