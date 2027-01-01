@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sqlite3
 import uuid
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol
 
@@ -110,10 +112,85 @@ class SandboxExecutor:
         config: SandboxConfig,
         backend: ExecutionBackend,
         approvals: ApprovalStore,
+        database: str | Path = "agentforge.db",
     ) -> None:
         self.config = config
         self.backend = backend
         self.approvals = approvals
+        self.database = ":memory:" if str(database) == ":memory:" else str(Path(database).expanduser())
+        if self.database != ":memory:":
+            Path(self.database).parent.mkdir(parents=True, exist_ok=True)
+        self._history = sqlite3.connect(self.database)
+        self._history.row_factory = sqlite3.Row
+        with self._history:
+            self._history.execute(
+                """
+                CREATE TABLE IF NOT EXISTS sandbox_executions (
+                    execution_id TEXT PRIMARY KEY,
+                    workflow_id TEXT NOT NULL,
+                    approval_request_id TEXT NOT NULL,
+                    patch_sha256 TEXT NOT NULL,
+                    workspace TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    result_json TEXT,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )
+                """
+            )
+
+    def _record(
+        self,
+        *,
+        execution_id: str,
+        workflow_id: str,
+        approval_request_id: str,
+        digest: str,
+        workspace: str,
+        status: str,
+        result_json: str | None = None,
+    ) -> None:
+        now = datetime.now(UTC).isoformat(timespec="seconds")
+        with self._history:
+            self._history.execute(
+                """
+                INSERT INTO sandbox_executions
+                    (execution_id, workflow_id, approval_request_id, patch_sha256,
+                     workspace, status, result_json, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(execution_id) DO UPDATE SET
+                    status = excluded.status,
+                    result_json = excluded.result_json,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    execution_id, workflow_id, approval_request_id, digest,
+                    workspace, status, result_json, now, now,
+                ),
+            )
+
+    def get_execution(self, execution_id: str) -> dict[str, object]:
+        """Return persisted execution metadata without captured command output."""
+        row = self._history.execute(
+            "SELECT * FROM sandbox_executions WHERE execution_id = ?",
+            (execution_id,),
+        ).fetchone()
+        if row is None:
+            raise KeyError(f"Sandbox execution not found: {execution_id}")
+        result = dict(row)
+        if result["result_json"] is not None:
+            result["result"] = json.loads(result.pop("result_json"))
+        return result
+
+    def close(self) -> None:
+        """Close the execution-history database connection."""
+        self._history.close()
+
+    def __enter__(self) -> SandboxExecutor:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
 
     def execute_approved_patch(
         self, *, workflow_id: str, approval_request_id: str, patch: str
@@ -135,6 +212,14 @@ class SandboxExecutor:
                 "Execution approval does not match this workflow and exact patch"
             )
         execution_id = uuid.uuid4().hex
+        self._record(
+            execution_id=execution_id,
+            workflow_id=workflow_id,
+            approval_request_id=approval_request_id,
+            digest=digest,
+            workspace=str(workspace),
+            status="running",
+        )
         try:
             result = self.backend.execute_patch(
                 workspace=workspace,
@@ -143,11 +228,35 @@ class SandboxExecutor:
                 network_enabled=self.config.network_enabled,
             )
         except TimeoutError as exc:
+            self._record(
+                execution_id=execution_id, workflow_id=workflow_id,
+                approval_request_id=approval_request_id, digest=digest,
+                workspace=str(workspace), status="timed_out",
+            )
             raise SandboxExecutionError("Sandbox execution timed out") from exc
         except Exception as exc:
+            self._record(
+                execution_id=execution_id, workflow_id=workflow_id,
+                approval_request_id=approval_request_id, digest=digest,
+                workspace=str(workspace), status="failed",
+            )
             raise SandboxExecutionError("Sandbox backend execution failed") from exc
         if not isinstance(result, ExecutionResult):
+            self._record(
+                execution_id=execution_id, workflow_id=workflow_id,
+                approval_request_id=approval_request_id, digest=digest,
+                workspace=str(workspace), status="failed",
+            )
             raise SandboxExecutionError("Sandbox backend returned an invalid result")
+        safe_result = json.dumps(
+            {"exit_code": result.exit_code, "timed_out": result.timed_out},
+            sort_keys=True,
+        )
+        self._record(
+            execution_id=execution_id, workflow_id=workflow_id,
+            approval_request_id=approval_request_id, digest=digest,
+            workspace=str(workspace), status="completed", result_json=safe_result,
+        )
         return ExecutionResult(
             execution_id=execution_id,
             workspace=str(workspace),
