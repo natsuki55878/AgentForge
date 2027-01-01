@@ -26,7 +26,9 @@ class EventStore:
     """Append-only event history containing metadata, never prompt or credential data."""
 
     def __init__(self, database: str | Path = "agentforge.db") -> None:
-        self.database = ":memory:" if str(database) == ":memory:" else str(Path(database).expanduser())
+        self.database = (
+            ":memory:" if str(database) == ":memory:" else str(Path(database).expanduser())
+        )
         if self.database != ":memory:":
             Path(self.database).parent.mkdir(parents=True, exist_ok=True)
         self._connection = sqlite3.connect(self.database)
@@ -69,7 +71,9 @@ class EventStore:
         forbidden = {"api_key", "authorization", "token", "secret", "prompt", "content"}
         if any(str(key).lower() in forbidden for key in safe_metadata):
             raise ValueError("Event metadata cannot contain credentials or prompt content")
-        metadata_json = json.dumps(safe_metadata, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        metadata_json = json.dumps(
+            safe_metadata, sort_keys=True, separators=(",", ":"), allow_nan=False
+        )
         event = WorkflowEvent(
             uuid.uuid4().hex,
             workflow_run_id,
