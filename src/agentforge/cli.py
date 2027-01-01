@@ -6,6 +6,11 @@ import argparse
 from collections.abc import Sequence
 
 from agentforge import __version__
+from agentforge.approval_store import (
+    ApprovalDecisionError,
+    ApprovalNotFoundError,
+    ApprovalStore,
+)
 from agentforge.task_store import TaskNotFoundError, TaskStore
 from agentforge.validation import REQUIRED_ROLE_IDS, validate_roles
 
@@ -71,6 +76,46 @@ def _run_task_ready(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_approval_list(args: argparse.Namespace) -> int:
+    with ApprovalStore(args.database) as store:
+        requests = store.list_requests(status="pending" if args.pending else None)
+    if not requests:
+        print("No approval requests found.")
+        return 0
+    for request in requests:
+        print(f"{request.id}  [{request.status}]  {request.action}: {request.description}")
+    return 0
+
+
+def _run_approval_show(args: argparse.Namespace) -> int:
+    with ApprovalStore(args.database) as store:
+        try:
+            request = store.get_request(args.request_id)
+        except ApprovalNotFoundError as exc:
+            print(str(exc))
+            return 1
+    print(f"ID: {request.id}")
+    print(f"Action: {request.action}")
+    print(f"Description: {request.description}")
+    print(f"Status: {request.status}")
+    print(f"Payload: {request.payload_json}")
+    print(f"Created: {request.created_at}")
+    print(f"Decided: {request.decided_at or '(pending)'}")
+    print(f"Decision note: {request.decision_note or '(none)'}")
+    return 0
+
+
+def _run_approval_decide(args: argparse.Namespace) -> int:
+    with ApprovalStore(args.database) as store:
+        try:
+            request = getattr(store, args.decision)(args.request_id, args.note)
+        except (ApprovalNotFoundError, ApprovalDecisionError) as exc:
+            print(str(exc))
+            return 1
+    print(f"Approval request {request.id}: {request.status}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the command-line argument parser."""
     parser = argparse.ArgumentParser(
@@ -120,6 +165,35 @@ def build_parser() -> argparse.ArgumentParser:
         help="list pending tasks whose dependencies are completed",
     )
     ready_parser.set_defaults(handler=_run_task_ready)
+
+    approval_parser = subparsers.add_parser(
+        "approval", help="review and decide proposed actions"
+    )
+    approval_parser.add_argument(
+        "--database",
+        default="agentforge.db",
+        help="SQLite database path (default: agentforge.db)",
+    )
+    approval_subparsers = approval_parser.add_subparsers(
+        dest="approval_command", required=True
+    )
+
+    approval_list = approval_subparsers.add_parser("list", help="list approval requests")
+    approval_list.add_argument("--pending", action="store_true", help="show pending only")
+    approval_list.set_defaults(handler=_run_approval_list)
+
+    approval_show = approval_subparsers.add_parser("show", help="show one approval request")
+    approval_show.add_argument("request_id")
+    approval_show.set_defaults(handler=_run_approval_show)
+
+    for decision in ("approve", "reject"):
+        decision_parser = approval_subparsers.add_parser(
+            decision, help=f"{decision} a pending request"
+        )
+        decision_parser.add_argument("request_id")
+        decision_parser.add_argument("--note", default=None)
+        decision_parser.set_defaults(handler=_run_approval_decide, decision=decision)
+
     return parser
 
 
