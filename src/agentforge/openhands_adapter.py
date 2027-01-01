@@ -93,5 +93,5 @@ class OpenHandsDockerBackend:
                 exit_code=result.exit_code,
                 stdout=result.stdout,
                 stderr=result.stderr,
-                timed_out=result.exit_code is None,
+                timed_out=result.timeout_occurred,
             )
