@@ -579,7 +579,6 @@ def test_feature_workflow_runs_documentation_once_after_reviewer(tmp_path) -> No
     assert result.status == "completed"
 
 
-
 def test_recover_resumes_from_last_persisted_stage_without_repeating_agents(tmp_path):
     class FailOnceModel(FakeModel):
         def complete(self, messages: list[dict[str, str]]) -> str:
@@ -647,7 +646,6 @@ def test_workflow_events_are_persisted_for_completed_stages(tmp_path):
 
     assert events[0].event_type == "run_started"
     assert any(
-        event.event_type == "stage_completed" and event.stage == "researcher"
-        for event in events
+        event.event_type == "stage_completed" and event.stage == "researcher" for event in events
     )
     assert events[-1].event_type == "approval_required"
