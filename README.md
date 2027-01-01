@@ -166,30 +166,44 @@ System prompts are loaded from each `roles/<role>.toml` file's `prompt` field. `
 
 ## Approved sandbox test execution
 
-Test execution is separate from patch approval. The `agentforge.test_runner` API creates a second approval request bound to the workflow ID and exact argument-vector command. After approval, `run_tests_with_approval()` delegates execution to a `TestExecutionBackend`; it does not execute commands on the host. The optional `OpenHandsDockerBackend.execute_tests()` runs the command inside a disposable Docker workspace whose image must already contain the intended project checkout and candidate changes. Build or prepare that image through your controlled sandbox process. Docker networking remains an explicit opt-in.
+Test execution has its own exact-command approval in addition to patch approval. The recommended `run_patch_and_tests_with_approval()` helper verifies both approvals, then asks the backend to apply the approved patch and run the approved test command inside the same disposable sandbox workspace. The optional `OpenHandsDockerBackend.execute_patch_and_tests()` provides this combined path. It does not execute commands on the host. Docker networking is an explicit opt-in, and egress should be restricted separately at the Docker host or firewall. `run_tests_with_approval()` remains available when the sandbox image already contains the candidate changes.
 
-The returned `TestExecutionResult` contains the command, exit code, stdout, stderr, timeout status, and truncation status. Pass that typed result to `WorkflowRunner.reassess_qa_with_test_evidence()` to rerun QA with the actual execution output. A failed or timed-out test blocks completion even if the model returns a passing QA verdict. Do not construct a `TestExecutionResult` from model text and treat it as execution evidence.
+The returned `TestExecutionResult` records whether the patch applied, whether tests actually ran, the command, exit code, stdout, stderr, timeout status, and truncation status. Pass that result to `WorkflowRunner.reassess_qa_with_test_evidence()` to rerun QA with actual sandbox output. A patch-application failure, failed test, or timeout blocks completion even if the model returns a passing QA verdict. Only pass results returned by the sandbox backend into QA.
 
 Example:
 
 ```python
 from agentforge.approval_store import ApprovalStore
-from agentforge.test_runner import create_test_approval, run_tests_with_approval
+from agentforge.isolation import create_patch_approval
+from agentforge.test_runner import (
+    create_test_approval,
+    run_patch_and_tests_with_approval,
+)
 from agentforge.workflow import WorkflowRunner
 
-command = ["python", "-m", "pytest", "-q"]
+# Create both approval requests, then obtain explicit human approval
+# through the approval CLI before executing anything.
 with ApprovalStore("agentforge.db") as approvals:
-    request = create_test_approval(approvals, workflow_id=workflow_id, command=command)
-    # Obtain a human decision using the approval CLI before continuing.
-    approvals.require_approved(request.id)
-    result = run_tests_with_approval(
+    patch_request = create_patch_approval(
+        approvals, workflow_id=workflow_id, patch=approved_patch
+    )
+    test_request = create_test_approval(
+        approvals, workflow_id=workflow_id, command=["python", "-m", "pytest", "-q"]
+    )
+    print(patch_request.id, test_request.id)
+
+# After both requests are approved:
+with ApprovalStore("agentforge.db") as approvals:
+    result = run_patch_and_tests_with_approval(
         approvals=approvals,
-        approval_request_id=request.id,
+        patch_approval_request_id=patch_request_id,
+        test_approval_request_id=test_request_id,
         workflow_id=workflow_id,
-        backend=sandbox_backend,
+        patch=approved_patch,
+        backend=openhands_backend,
         workspace="/workspace",
-        command=command,
-        network_enabled=True,  # Explicit opt-in for OpenHands Docker networking.
+        command=["python", "-m", "pytest", "-q"],
+        network_enabled=True,
     )
 
 with WorkflowRunner(model, "agentforge.db") as workflow:
