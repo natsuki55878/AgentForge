@@ -405,7 +405,7 @@ class WorkflowRunner:
             if not isinstance(finding, dict):
                 raise WorkflowError("security findings must be objects")
             severity = finding.get("severity")
-            if severity not in allowed_severity:
+            if not isinstance(severity, str) or severity not in allowed_severity:
                 raise WorkflowError("security finding severity must be critical, high, medium, or low")
             for field in ("affected_assets", "rationale", "mitigations"):
                 _required_string(finding, field, "security")
