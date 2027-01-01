@@ -166,3 +166,90 @@ def test_invalid_json_response_raises_clear_error(monkeypatch, config):
     with pytest.raises(ModelResponseError):
         client.complete([{"role": "user", "content": "Hi"}])
     client.close()
+
+
+
+def test_transient_provider_error_retries_then_succeeds(monkeypatch, config):
+    monkeypatch.setenv("AGENTFORGE_API_KEY", "test-secret")
+    attempts = 0
+
+    def handler(request):
+        nonlocal attempts
+        attempts += 1
+        if attempts < 3:
+            return httpx.Response(503)
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": "recovered"}}]},
+        )
+
+    retry_config = ModelConfig(
+        base_url=config.base_url,
+        model=config.model,
+        retry_attempts=2,
+        retry_backoff_seconds=0,
+    )
+    client = make_client(handler, retry_config)
+    assert client.complete([{"role": "user", "content": "Hi"}]) == "recovered"
+    assert attempts == 3
+    client.close()
+
+
+def test_retry_exhaustion_returns_provider_error(monkeypatch, config):
+    monkeypatch.setenv("AGENTFORGE_API_KEY", "test-secret")
+    attempts = 0
+
+    def handler(request):
+        nonlocal attempts
+        attempts += 1
+        return httpx.Response(503)
+
+    retry_config = ModelConfig(
+        base_url=config.base_url,
+        model=config.model,
+        retry_attempts=2,
+        retry_backoff_seconds=0,
+    )
+    client = make_client(handler, retry_config)
+    with pytest.raises(ModelProviderError, match="HTTP 503"):
+        client.complete([{"role": "user", "content": "Hi"}])
+    assert attempts == 3
+    client.close()
+
+
+def test_authentication_failure_is_not_retried(monkeypatch, config):
+    monkeypatch.setenv("AGENTFORGE_API_KEY", "test-secret")
+    attempts = 0
+
+    def handler(request):
+        nonlocal attempts
+        attempts += 1
+        return httpx.Response(401)
+
+    retry_config = ModelConfig(
+        base_url=config.base_url,
+        model=config.model,
+        retry_attempts=4,
+        retry_backoff_seconds=0,
+    )
+    client = make_client(handler, retry_config)
+    with pytest.raises(ModelAuthenticationError):
+        client.complete([{"role": "user", "content": "Hi"}])
+    assert attempts == 1
+    client.close()
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"retry_attempts": -1},
+        {"retry_attempts": 6},
+        {"retry_attempts": True},
+        {"retry_backoff_seconds": -0.1},
+        {"retry_backoff_seconds": 10.1},
+        {"retry_backoff_seconds": float("nan")},
+    ],
+)
+def test_invalid_retry_configuration(kwargs):
+    with pytest.raises(ModelConfigurationError):
+        ModelConfig(base_url="https://example.test/v1", model="test-model", **kwargs)
