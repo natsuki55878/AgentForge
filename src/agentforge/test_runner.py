@@ -44,6 +44,7 @@ class TestExecutionBackend(Protocol):
         command: Sequence[str],
         timeout_seconds: float,
         max_output_chars: int,
+        network_enabled: bool,
     ) -> TestExecutionResult: ...
 
 
@@ -68,6 +69,7 @@ def run_approved_tests(
     command: Sequence[str],
     timeout_seconds: float = 300,
     max_output_chars: int = 20_000,
+    network_enabled: bool = False,
 ) -> TestExecutionResult:
     """Delegate test execution to a sandbox backend; never execute on the host."""
     if (
@@ -83,6 +85,7 @@ def run_approved_tests(
         command=tuple(command),
         timeout_seconds=timeout_seconds,
         max_output_chars=max_output_chars,
+        network_enabled=network_enabled,
     )
     if not isinstance(result, TestExecutionResult):
         raise TypeError("Sandbox backend must return TestExecutionResult")
@@ -99,6 +102,7 @@ def run_tests_with_approval(
     command: Sequence[str],
     timeout_seconds: float = 300,
     max_output_chars: int = 20_000,
+    network_enabled: bool = False,
 ) -> TestExecutionResult:
     """Verify exact human approval before delegating execution to the sandbox."""
     approval = approvals.require_approved(approval_request_id)
@@ -111,4 +115,5 @@ def run_tests_with_approval(
         command=command,
         timeout_seconds=timeout_seconds,
         max_output_chars=max_output_chars,
+        network_enabled=network_enabled,
     )
