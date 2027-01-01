@@ -178,7 +178,6 @@ def test_researcher_malformed_output_fails_before_architect(tmp_path) -> None:
     assert runs[0].status == "failed"
 
 
-
 def test_invalid_task_type_fails_before_researcher(tmp_path) -> None:
     responses = successful_responses("unsupported")
     model = FakeModel(responses)
