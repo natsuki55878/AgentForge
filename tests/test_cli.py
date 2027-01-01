@@ -95,7 +95,7 @@ def test_workflow_cli_requires_model_name(tmp_path, capsys, monkeypatch) -> None
 
 
 
-def test_workflow_resume_command_requires_model_name(tmp_path, capsys, monkeypatch) -> None:
+def test_workflow_resume_requires_model_name(tmp_path, capsys, monkeypatch) -> None:
     monkeypatch.delenv("AGENTFORGE_MODEL", raising=False)
     result = main(
         [
