@@ -229,9 +229,7 @@ def build_parser() -> argparse.ArgumentParser:
     workflow_parser = subparsers.add_parser(
         "workflow", help="run the Orchestrator -> Developer -> QA workflow"
     )
-    workflow_subparsers = workflow_parser.add_subparsers(
-        dest="workflow_command", required=True
-    )
+    workflow_subparsers = workflow_parser.add_subparsers(dest="workflow_command", required=True)
     workflow_run = workflow_subparsers.add_parser("run", help="run a three-role workflow")
     workflow_run.add_argument("task")
     workflow_run.add_argument("--database", default="agentforge.db")
