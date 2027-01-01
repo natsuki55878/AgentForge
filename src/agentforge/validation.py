@@ -43,6 +43,7 @@ def validate_roles(directory: str | Path = "roles") -> list[str]:
 
     errors: list[str] = []
     parsed_roles: dict[str, dict[str, Any]] = {}
+    seen_ids: set[str] = set()
 
     for role_id in REQUIRED_ROLE_IDS:
         file_path = roles_path / f"{role_id}.toml"
@@ -55,10 +56,6 @@ def validate_roles(directory: str | Path = "roles") -> list[str]:
                 data = tomllib.load(role_file)
         except (OSError, tomllib.TOMLDecodeError) as exc:
             errors.append(f"{file_path}: cannot read valid TOML ({exc})")
-            continue
-
-        if not isinstance(data, dict):
-            errors.append(f"{file_path}: top-level TOML value must be a table")
             continue
 
         role_valid = True
@@ -88,13 +85,14 @@ def validate_roles(directory: str | Path = "roles") -> list[str]:
             role_valid = False
 
         if isinstance(data.get("id"), str):
-            if data["id"] != role_id:
-                errors.append(
-                    f"{file_path}: id must match filename stem '{role_id}'"
-                )
+            actual_id = data["id"]
+            if actual_id in seen_ids:
+                errors.append(f"{file_path}: duplicate role id '{actual_id}'")
                 role_valid = False
-            if role_id in parsed_roles:
-                errors.append(f"{file_path}: duplicate role id '{role_id}'")
+            else:
+                seen_ids.add(actual_id)
+            if actual_id != role_id:
+                errors.append(f"{file_path}: id must match filename stem '{role_id}'")
                 role_valid = False
 
         if role_valid:
@@ -102,7 +100,7 @@ def validate_roles(directory: str | Path = "roles") -> list[str]:
 
     known_ids = set(REQUIRED_ROLE_IDS)
     for role_id, data in parsed_roles.items():
-        for target in data.get("handoffs", []):
+        for target in data["handoffs"]:
             if target not in known_ids:
                 errors.append(
                     f"{roles_path / (role_id + '.toml')}: unknown handoff target '{target}'"
