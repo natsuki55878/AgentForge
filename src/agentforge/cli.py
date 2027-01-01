@@ -166,17 +166,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ready_parser.set_defaults(handler=_run_task_ready)
 
-    approval_parser = subparsers.add_parser(
-        "approval", help="review and decide proposed actions"
-    )
+    approval_parser = subparsers.add_parser("approval", help="review and decide proposed actions")
     approval_parser.add_argument(
         "--database",
         default="agentforge.db",
         help="SQLite database path (default: agentforge.db)",
     )
-    approval_subparsers = approval_parser.add_subparsers(
-        dest="approval_command", required=True
-    )
+    approval_subparsers = approval_parser.add_subparsers(dest="approval_command", required=True)
 
     approval_list = approval_subparsers.add_parser("list", help="list approval requests")
     approval_list.add_argument("--pending", action="store_true", help="show pending only")
