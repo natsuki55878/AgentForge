@@ -553,7 +553,7 @@ class WorkflowRunner:
                 "documentation_report": run.documentation_report,
                 "actual_sandbox_test_execution": evidence_data,
                 "evidence_note": (
-                    "The test output above is execution evidence supplied by the sandbox test runner. "
+                    "Sandbox output above is execution evidence from the test runner. "
                     "Do not describe unrun checks as executed."
                 ),
             }
