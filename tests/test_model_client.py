@@ -168,7 +168,6 @@ def test_invalid_json_response_raises_clear_error(monkeypatch, config):
     client.close()
 
 
-
 def test_transient_provider_error_retries_then_succeeds(monkeypatch, config):
     monkeypatch.setenv("AGENTFORGE_API_KEY", "test-secret")
     attempts = 0
