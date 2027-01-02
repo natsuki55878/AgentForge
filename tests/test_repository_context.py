@@ -67,3 +67,66 @@ def test_context_prioritizes_files_matching_task_query(tmp_path: Path) -> None:
 
     assert len(context.files) == 1
     assert context.files[0][0] == "payment.py"
+
+
+def test_context_rejects_missing_repository(tmp_path: Path) -> None:
+    missing = tmp_path / "does-not-exist"
+    try:
+        collect_repository_context(missing)
+    except ValueError as exc:
+        assert "Cannot access repository directory" in str(exc)
+    else:
+        raise AssertionError("expected missing repository rejection")
+
+
+def test_context_reports_unreadable_root_even_when_running_as_root(
+    tmp_path: Path, monkeypatch
+) -> None:
+    import agentforge.repository_context as repository_context
+
+    real_scandir = repository_context.os.scandir
+
+    def denied_scandir(path):
+        if Path(path) == tmp_path:
+            raise PermissionError("mocked root denial")
+        return real_scandir(path)
+
+    monkeypatch.setattr(repository_context.os, "scandir", denied_scandir)
+    try:
+        collect_repository_context(tmp_path)
+    except repository_context.RepositoryContextError as exc:
+        assert "Cannot access repository directory" in str(exc)
+        assert "mocked root denial" in str(exc)
+    else:
+        raise AssertionError("expected unreadable root rejection")
+
+
+def test_context_counts_unreadable_subfolders(
+    tmp_path: Path, monkeypatch
+) -> None:
+    import agentforge.repository_context as repository_context
+
+    (tmp_path / "readable.py").write_text("print('visible')", encoding="utf-8")
+    real_walk = repository_context.os.walk
+
+    def walk_with_denied_subfolder(*args, **kwargs):
+        onerror = kwargs.get("onerror")
+        assert onerror is not None
+        onerror(PermissionError(13, "mocked subfolder denial", str(tmp_path / "private")))
+        yield from real_walk(*args, **kwargs)
+
+    monkeypatch.setattr(repository_context.os, "walk", walk_with_denied_subfolder)
+    context = collect_repository_context(tmp_path)
+
+    assert context.unreadable_dirs == 1
+    assert "1 unreadable directories" in context.render()
+    assert "visible" in context.render()
+
+
+def test_context_rejects_empty_repository(tmp_path: Path) -> None:
+    try:
+        collect_repository_context(tmp_path)
+    except ValueError as exc:
+        assert "No readable repository files found" in str(exc)
+    else:
+        raise AssertionError("expected empty repository rejection")
