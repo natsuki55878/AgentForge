@@ -38,12 +38,17 @@ SECRET_FRAGMENTS = ("secret", "credential", "token", "password", "private_key")
 QUERY_STOPWORDS = {"the", "and", "for", "with", "from", "into", "fix", "bug", "issue"}
 
 
+class RepositoryContextError(ValueError):
+    """Raised when repository context cannot be collected safely."""
+
+
 @dataclasses.dataclass(frozen=True, slots=True)
 class RepositoryContext:
     root: str
     files: tuple[tuple[str, str], ...]
     skipped: int
     total_chars: int
+    unreadable_dirs: int = 0
 
     def render(self) -> str:
         sections = [f"Repository root: {self.root}"]
@@ -51,7 +56,7 @@ class RepositoryContext:
             sections.append(f"\n--- {name} ---\n{content}")
         sections.append(
             f"\nContext limits: {len(self.files)} files, {self.total_chars} characters; "
-            f"{self.skipped} files skipped."
+            f"{self.skipped} files skipped; {self.unreadable_dirs} unreadable directories."
         )
         return "\n".join(sections)
 
@@ -86,11 +91,21 @@ def collect_repository_context(
     max_scan_files: int = 2_000,
 ) -> RepositoryContext:
     """Read task-relevant, bounded UTF-8 context without following symlinks or reading secrets."""
-    root = Path(repository).expanduser().resolve(strict=True)
-    if not root.is_dir():
-        raise ValueError("Repository path must be a directory")
+    try:
+        root = Path(repository).expanduser().resolve(strict=True)
+        if not root.is_dir():
+            raise RepositoryContextError("Repository path must be a directory")
+        # Probe the root explicitly: os.walk otherwise hides root listing failures.
+        with os.scandir(root):
+            pass
+    except RepositoryContextError:
+        raise
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise RepositoryContextError(
+            f"Cannot access repository directory {repository!s}: {exc}"
+        ) from exc
     if min(max_files, max_file_chars, max_total_chars, max_scan_files) <= 0:
-        raise ValueError("Repository context limits must be positive")
+        raise RepositoryContextError("Repository context limits must be positive")
 
     terms = {
         term.lower()
@@ -99,22 +114,28 @@ def collect_repository_context(
     }
     patterns: list[str] = []
     ignore_file = root / ".gitignore"
-    if ignore_file.is_file() and not ignore_file.is_symlink():
-        try:
+    try:
+        if not ignore_file.is_symlink() and ignore_file.is_file():
             lines = ignore_file.read_text(encoding="utf-8").splitlines()
             patterns = [
                 line.strip().lstrip("/")
                 for line in lines
                 if line.strip() and not line.lstrip().startswith("#")
             ]
-        except (OSError, UnicodeError):
-            patterns = []
+    except (OSError, UnicodeError, RuntimeError) as exc:
+        raise RepositoryContextError(f"Cannot read repository .gitignore: {exc}") from exc
 
     candidates: list[tuple[int, str, str]] = []
     skipped = 0
     scanned = 0
     scan_limit_reached = False
-    for current, dirs, files in os.walk(root, followlinks=False):
+    unreadable_dirs = 0
+
+    def _walk_error(error: OSError) -> None:
+        nonlocal unreadable_dirs
+        unreadable_dirs += 1
+
+    for current, dirs, files in os.walk(root, followlinks=False, onerror=_walk_error):
         current_path = Path(current)
         dirs[:] = [
             item
@@ -169,4 +190,11 @@ def collect_repository_context(
             continue
         selected.append((relative, content))
         total += len(content)
-    return RepositoryContext(str(root), tuple(selected), skipped, total)
+    if not selected:
+        detail = f"; {unreadable_dirs} subfolder(s) could not be read" if unreadable_dirs else ""
+        raise RepositoryContextError(
+            f"No readable repository files found in {root}{detail}. "
+            "Check directory permissions and repository contents."
+        )
+
+    return RepositoryContext(str(root), tuple(selected), skipped, total, unreadable_dirs)
