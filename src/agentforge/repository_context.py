@@ -6,6 +6,7 @@ import dataclasses
 import fnmatch
 import os
 import re
+import stat
 from pathlib import Path
 
 DEFAULT_EXCLUDES = {
@@ -115,15 +116,21 @@ def collect_repository_context(
     patterns: list[str] = []
     ignore_file = root / ".gitignore"
     try:
-        if not ignore_file.is_symlink() and ignore_file.is_file():
+        ignore_mode = ignore_file.lstat().st_mode
+    except FileNotFoundError:
+        ignore_mode = None
+    except OSError as exc:
+        raise RepositoryContextError(f"Cannot inspect repository .gitignore: {exc}") from exc
+    if ignore_mode is not None and stat.S_ISREG(ignore_mode):
+        try:
             lines = ignore_file.read_text(encoding="utf-8").splitlines()
             patterns = [
                 line.strip().lstrip("/")
                 for line in lines
                 if line.strip() and not line.lstrip().startswith("#")
             ]
-    except (OSError, UnicodeError, RuntimeError) as exc:
-        raise RepositoryContextError(f"Cannot read repository .gitignore: {exc}") from exc
+        except (OSError, UnicodeError) as exc:
+            raise RepositoryContextError(f"Cannot read repository .gitignore: {exc}") from exc
 
     candidates: list[tuple[int, str, str]] = []
     skipped = 0
